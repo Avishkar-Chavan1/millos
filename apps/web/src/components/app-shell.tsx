@@ -1,0 +1,39 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Activity, Boxes, ClipboardCheck, Gauge, LogOut, Menu, Wrench } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+const nav = [
+  { href: "/workspace", label: "Overview", icon: Gauge },
+  { href: "/workspace/production", label: "Production", icon: Activity },
+  { href: "/workspace/equipment", label: "Equipment", icon: Boxes },
+  { href: "/workspace/breakdowns", label: "Breakdowns", icon: Wrench },
+  { href: "/workspace/handovers", label: "Shift handovers", icon: ClipboardCheck },
+];
+
+export function AppShell({ children, millName }: { children: ReactNode; millName?: string }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
+  return <div className="app-frame">
+    <aside className={`app-sidebar ${menuOpen ? "sidebar-open" : ""}`}>
+      <Link className="brand-lockup app-brand" href="/"><span className="brand-mark">M</span><span>MillOS</span></Link>
+      <div className="sidebar-section-label">MILL WORKSPACE</div>
+      <Link className="mill-switcher" href="/select-mill" aria-label="Switch mill"><span className="mill-avatar">{millName?.slice(0, 1).toUpperCase() ?? "M"}</span><span className="mill-switcher-copy"><b>{millName ?? "Select a mill"}</b><small>Operations</small></span><span className="switch-chevron">⌄</span></Link>
+      <nav className="app-nav" aria-label="Workspace navigation">{nav.map(({ href, label, icon: Icon }) => {
+        const active = href === "/workspace" ? pathname === href : pathname.startsWith(href);
+        return <Link key={href} className={`app-nav-link ${active ? "active" : ""}`} href={href} onClick={() => setMenuOpen(false)}><Icon size={17} strokeWidth={1.8} /><span>{label}</span></Link>;
+      })}</nav>
+      <div className="sidebar-bottom"><div className="environment-note"><span className="env-indicator" /> Evaluation environment <span>·</span> No live telemetry</div><button className="signout-button" onClick={signOut}><LogOut size={16} /> Sign out</button></div>
+    </aside>
+    {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
+    <div className="app-main"><header className="app-topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><div className="breadcrumb"><span>MillOS</span><span className="breadcrumb-slash">/</span><b>{nav.find((item) => item.href === pathname || (item.href !== "/workspace" && pathname.startsWith(item.href)))?.label ?? "Overview"}</b></div><div className="topbar-right"><span className="session-indicator"><span /> Connected session</span><div className="user-avatar" aria-label="Signed in user">U</div></div></header><div className="app-content">{children}</div></div>
+  </div>;
+}
