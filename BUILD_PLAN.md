@@ -34,7 +34,7 @@ The starting Git checkpoint for this audit was `0049e20798a24f780deb9a2e7a8e1754
 - [x] Separate migration-owner credentials from the restricted application database URL.
 - [x] Make registration atomic when authentication-token creation fails and add a regression test.
 - [x] Expand restricted-role PostgreSQL tests for production, breakdown resolution, dashboard, and handover paths.
-- [ ] Run RLS/API tests in CI against PostgreSQL instead of allowing them to skip.
+- [x] Configure CI to provision PostgreSQL, apply migrations with the migration URL, and run restricted-role API/RLS tests; the updated GitHub workflow run is still pending.
 - [ ] Complete invitation, email verification, password recovery, and authentication abuse controls.
 - [ ] Define and enforce a server-side role/permission matrix on every operations endpoint.
 - [ ] Complete production approval/correction attribution, breakdown lifecycle/audit, and recipient-specific handovers.

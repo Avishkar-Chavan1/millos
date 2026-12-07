@@ -74,7 +74,7 @@ Open [http://localhost:3000](http://localhost:3000). Choose **Create an evaluati
 ```powershell
 # From apps/api
 uv run pytest -q
-uv run ruff check src tests migrations
+uv run ruff check src tests migrations scripts
 
 # From apps/web
 npm run lint

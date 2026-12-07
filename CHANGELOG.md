@@ -12,6 +12,7 @@
 
 - Extend restricted-role PostgreSQL API coverage for production entry, breakdown resolution, handover acknowledgement, dashboard results, and cross-tenant access attempts.
 - Confirm local PostgreSQL migrations reach `ad81c4f13b2e` and the API database role cannot create in the `public` schema.
+- Configure CI to start PostgreSQL 17, provision the restricted test role, apply migrations, and run the RLS-backed API integration tests; local bootstrap/test execution passed.
 
 ### Documentation
 

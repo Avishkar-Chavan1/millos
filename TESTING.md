@@ -7,7 +7,7 @@ API commands below run from `apps/api`; web commands run from `apps/web`.
 
 ## Current run record
 
-- API lint: `.venv\Scripts\ruff.exe check src tests migrations` — passed.
+- API lint: `.venv\Scripts\ruff.exe check src tests migrations scripts` — passed.
 - API tests without PostgreSQL variables: `.venv\Scripts\pytest.exe -o addopts= -q` — **5 passed, 2 skipped** (the PostgreSQL-only tests skip as expected), with one upstream Starlette/httpx deprecation warning.
 - API tests with `MILLOS_PG_TEST_URL` and `MILLOS_PG_ADMIN_TEST_URL`: `.venv\Scripts\pytest.exe -o addopts= -q` — **7 passed**, with one upstream Starlette/httpx deprecation warning.
 - Frontend lint: `npm run lint` — passed.
@@ -16,7 +16,7 @@ API commands below run from `apps/api`; web commands run from `apps/web`.
 - PostgreSQL: PostgreSQL 17 Compose service was healthy; local schema reached `ad81c4f13b2e`. A disposable fresh database also migrated to head using the migration-owner URL while the runtime URL was invalid; restricted application-role access was confirmed.
 - Migration guard: `APP_ENV=production` without `MIGRATION_DATABASE_URL` was rejected before Alembic connected to a database.
 - Browser smoke: 7 routes were loaded at 3 viewport widths (21 route/viewport checks). All returned HTTP 200, no horizontal document overflow was observed, and no page exceptions were reported.
-- CI history: the two most recent GitHub Actions runs before this audit commit succeeded. The workflow does not provision PostgreSQL, so its PostgreSQL-only integration tests are skipped.
+- CI history: the two most recent GitHub Actions runs before these audit changes succeeded. CI now provisions PostgreSQL 17, creates the restricted application role, applies migrations with the migration URL, and runs the RLS/API tests. The bootstrap and full test command were verified locally; a GitHub Actions run of this updated workflow is still pending.
 
 ## Test evidence limits and known gaps
 

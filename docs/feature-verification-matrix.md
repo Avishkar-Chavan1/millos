@@ -31,7 +31,7 @@ Statuses describe the evidence below, not commercial or production readiness:
 | Industrial gateway and protocol connectors | Missing | `apps/gateway` contains only a safety/architecture placeholder. | No simulator, MQTT, OPC UA, or Modbus implementation; no real OT connection has been attempted. |
 | Responsive web workflows | Partially implemented | Browser viewport smoke checked login, registration, overview, equipment, production, breakdown, and handover pages at 1440, 768, and 390 CSS-pixel widths. All returned HTTP 200, had no horizontal document overflow, and produced no page exceptions. | This is viewport emulation and route smoke only—not device QA, user acceptance, full data-entry E2E, keyboard audit, or automated accessibility testing. |
 | Loading, error, and empty states | Partially implemented | Query loading/error/empty states and dashboard API-unavailable/empty states exist. | Retry behavior and error handling are not covered by automated UI tests; one sign-out and several navigation behaviors have not been tested end-to-end. |
-| CI | Implemented but unverified for this audit commit | GitHub Actions workflow runs API lint/tests and web lint/build. The two latest recorded runs before this audit passed. | Workflow has no PostgreSQL service/credentials, so its RLS tests skip; no dedicated type-check, browser, accessibility, backup, or restore job. |
+| CI | Implemented but unverified on GitHub | Workflow provisions PostgreSQL 17, creates the restricted application role, applies migrations with the migration URL, and runs API/RLS tests plus web lint/build. The setup script and full PostgreSQL-backed test command were verified locally; the two latest recorded GitHub runs before these workflow changes passed. | No GitHub Actions run of the updated workflow yet; no dedicated browser, accessibility, backup, or restore job. |
 | Staging, production operations, and recovery | Partially implemented | Local PostgreSQL Compose service, health/readiness endpoints, migrations, and local configuration templates exist. | No staging/production configuration, TLS termination, structured application logging, error monitoring, automated backup, restore drill, or deployment rollback runbook. |
 | Commercial and legal readiness | Missing | Product discovery, requirements, and customer interview materials exist. | No subscription/entitlements, support process, privacy policy, terms, customer onboarding service, or customer validation. No customers or savings are claimed. |
 
@@ -44,6 +44,7 @@ Statuses describe the evidence below, not commercial or production readiness:
 - Production build: `npm run build` — passed.
 - Browser route/responsive smoke: 21 route/viewport checks across 1440, 768, and 390 widths — all pages returned 200, no horizontal overflow, no page exceptions.
 - Fresh PostgreSQL migration probe: both migrations reached `ad81c4f13b2e`; restricted runtime role queried the migrated RLS-protected table. Disposable database was removed after the check.
+- CI database bootstrap: `provision_ci_database.py` created/configured the restricted role locally; Alembic upgrade and the PostgreSQL-backed test suite then passed.
 
 ## Readiness conclusion
 
