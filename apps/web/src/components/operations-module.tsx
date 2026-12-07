@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Fragment, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ArrowRight, Check, Plus, RefreshCw } from "lucide-react";
+import { useMillRole } from "@/components/app-shell";
 
 type ModuleKind = "equipment" | "production" | "breakdowns" | "handovers";
 type RecordItem = Record<string, unknown>;
@@ -33,6 +34,7 @@ function millTime(value: string) {
 
 export function OperationsModule({ kind }: { kind: ModuleKind }) {
   const queryClient = useQueryClient();
+  const role = useMillRole();
   const [message, setMessage] = useState("");
   const recordsQuery = useQuery<RecordItem[]>({ queryKey: [config[kind].endpoint], queryFn: () => api(config[kind].endpoint) });
   const departmentsQuery = useQuery<Department[]>({ queryKey: ["departments"], queryFn: () => api("departments"), enabled: kind === "equipment" || kind === "production" });
@@ -67,7 +69,7 @@ export function OperationsModule({ kind }: { kind: ModuleKind }) {
         {recordsQuery.isLoading && <p className="table-state">Loading records…</p>}
         {recordsQuery.isError && <p className="table-state error-text">{(recordsQuery.error as Error).message}</p>}
         {!recordsQuery.isLoading && !recordsQuery.isError && records.length === 0 && <div className="table-state empty-state">{title.empty}</div>}
-        {!recordsQuery.isLoading && !recordsQuery.isError && records.length > 0 && <RecordTable kind={kind} records={records} equipment={equipment} onAcknowledge={(id) => mutation.mutate({ path: `shift-reports/${id}/acknowledge` })} acknowledging={mutation.isPending} />}
+        {!recordsQuery.isLoading && !recordsQuery.isError && records.length > 0 && <RecordTable kind={kind} records={records} equipment={equipment} role={role} onAcknowledge={(id) => mutation.mutate({ path: `shift-reports/${id}/acknowledge` })} onApprove={(id) => mutation.mutate({ path: `production-records/${id}/approve` })} onCorrect={(id, body) => mutation.mutateAsync({ path: `production-records/${id}`, body, method: "PATCH" })} acknowledging={mutation.isPending} />}
         {kind === "breakdowns" && equipment.length === 0 && equipmentQuery.isFetched && <p className="table-hint">Register equipment first so breakdowns can reference a mill asset.</p>}
       </section>
     </div>
@@ -135,13 +137,82 @@ const SelectField = forwardRef<HTMLSelectElement, SelectProps>(function SelectFi
   return <div className="field-wrap"><label htmlFor={fieldId}>{label}</label><select id={fieldId} ref={ref} aria-invalid={Boolean(error)} aria-describedby={error ? `${fieldId}-error` : undefined} {...props}>{children}</select>{error && <span className="field-error" id={`${fieldId}-error`}>{error}</span>}</div>;
 });
 
-function RecordTable({ kind, records, equipment, onAcknowledge, acknowledging }: { kind: ModuleKind; records: RecordItem[]; equipment: Equipment[]; onAcknowledge: (id: string) => void; acknowledging: boolean }) {
+function RecordTable({ kind, records, equipment, role, onAcknowledge, onApprove, onCorrect, acknowledging }: {
+  kind: ModuleKind;
+  records: RecordItem[];
+  equipment: Equipment[];
+  role?: string;
+  onAcknowledge: (id: string) => void;
+  onApprove: (id: string) => void;
+  onCorrect: (id: string, body: unknown) => Promise<unknown>;
+  acknowledging: boolean;
+}) {
+  const [correctingId, setCorrectingId] = useState<string | null>(null);
   const equipmentById = new Map(equipment.map((item) => [item.id, item.tag]));
   const date = (value: unknown) => typeof value === "string" ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value)) : "—";
-  return <div className="records-table-wrap"><table className="records-table"><thead><tr>{kind === "equipment" ? <><th>Asset</th><th>Category</th><th>Department</th><th>Status</th></> : kind === "production" ? <><th>Metric</th><th>Value</th><th>Source</th><th>Event time</th></> : kind === "breakdowns" ? <><th>Equipment</th><th>Category</th><th>Status</th><th>Reported</th></> : <><th>Shift</th><th>Summary</th><th>Submitted</th><th>Acknowledgement</th><th /></>}</tr></thead><tbody>{records.map((record) => <tr key={String(record.id)}>
+  const canReviewProduction = ["mill_owner", "factory_manager", "department_manager"].includes(role ?? "");
+  return <div className="records-table-wrap"><table className="records-table"><thead><tr>{kind === "equipment" ? <><th>Asset</th><th>Category</th><th>Department</th><th>Status</th></> : kind === "production" ? <><th>Metric</th><th>Value</th><th>Source</th><th>Event time</th><th>Review</th></> : kind === "breakdowns" ? <><th>Equipment</th><th>Category</th><th>Status</th><th>Reported</th></> : <><th>Shift</th><th>Summary</th><th>Submitted</th><th>Acknowledgement</th><th /></>}</tr></thead><tbody>{records.map((record) => <Fragment key={String(record.id)}><tr>
     {kind === "equipment" && <><td><b>{String(record.tag)}</b><small>{String(record.name)}</small></td><td>{String(record.category)}</td><td>{String(record.department_id ?? "Unassigned")}</td><td><span className="status-pill">{String(record.status)}</span></td></>}
-    {kind === "production" && <><td><b>{String(record.metric_key)}</b><small>{String(record.approval_status)} · Shift {String(record.shift_label ?? "unassigned")}</small></td><td>{String(record.value)} {String(record.unit)}</td><td><span className="source-pill">{String(record.source)}</span></td><td>{date(record.event_at)}</td></>}
+    {kind === "production" && <><td><b>{String(record.metric_key)}</b><small>{String(record.approval_status)} · Shift {String(record.shift_label ?? "unassigned")}</small></td><td>{String(record.value)} {String(record.unit)}</td><td><span className="source-pill">{String(record.source)}</span></td><td>{date(record.event_at)}</td><td className="production-review-cell">
+      <small>Entered by {String(record.entered_by_name ?? "Unknown")}</small>
+      {record.approval_status === "approved" ? <small>Approved by {String(record.approved_by_name ?? "Unknown")}</small> : <small>Awaiting approval</small>}
+      {canReviewProduction && <div className="table-actions">
+        {record.approval_status !== "approved" && <button className="table-action" disabled={acknowledging} onClick={() => onApprove(String(record.id))}>Approve</button>}
+        <button className="table-action" disabled={acknowledging} onClick={() => setCorrectingId(correctingId === String(record.id) ? null : String(record.id))}>{correctingId === String(record.id) ? "Cancel" : "Correct"}</button>
+      </div>}
+    </td></>}
     {kind === "breakdowns" && <><td><b>{equipmentById.get(String(record.equipment_id)) ?? "Mill equipment"}</b></td><td>{String(record.category)}</td><td><span className={`status-pill ${record.status === "resolved" ? "status-done" : "status-open"}`}>{String(record.status)}</span></td><td>{date(record.reported_at)}</td></>}
     {kind === "handovers" && <><td><b>{String(record.shift_name)}</b><small>{date(record.shift_started_at)} – {date(record.shift_ended_at)}</small></td><td className="summary-cell">{String(record.summary)}</td><td>{date(record.submitted_at)}</td><td>{record.acknowledged_at ? <span className="status-pill status-done">Acknowledged</span> : <span className="status-pill status-open">Pending</span>}</td><td>{!record.acknowledged_at && <button className="table-action" disabled={acknowledging} onClick={() => onAcknowledge(String(record.id))}>Acknowledge</button>}</td></>}
-  </tr>)}</tbody></table></div>;
+  </tr>{kind === "production" && correctingId === String(record.id) && <tr><td colSpan={5}><ProductionCorrectionForm record={record} saving={acknowledging} onSubmit={(body) => onCorrect(String(record.id), body)} onCancel={() => setCorrectingId(null)} /></td></tr>}</Fragment>)}</tbody></table></div>;
+}
+
+function ProductionCorrectionForm({ record, saving, onSubmit, onCancel }: {
+  record: RecordItem;
+  saving: boolean;
+  onSubmit: (body: unknown) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const schema = z.object({
+    metric_key: z.string().trim().min(1).max(100),
+    value: z.string().regex(/^-?\d+(\.\d+)?$/, "Enter a decimal number."),
+    unit: z.string().trim().min(1).max(40),
+    shift_label: z.string().trim().min(1).max(100),
+    notes: z.string().max(2000),
+    reason: z.string().trim().min(8, "Explain the correction in at least 8 characters.").max(1000),
+  });
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      metric_key: String(record.metric_key ?? ""),
+      value: String(record.value ?? ""),
+      unit: String(record.unit ?? ""),
+      shift_label: String(record.shift_label ?? ""),
+      notes: String(record.notes ?? ""),
+      reason: "",
+    },
+  });
+  const submit = async (values: z.infer<typeof schema>) => {
+    try {
+      await onSubmit({ ...values, notes: values.notes || null });
+      onCancel();
+    } catch (error) {
+      form.setError("root", { message: error instanceof Error ? error.message : "The correction could not be saved." });
+    }
+  };
+  return <form className="operation-form production-correction-form" onSubmit={form.handleSubmit(submit)}>
+    <h3>Correct production record</h3>
+    <div className="form-grid">
+      <TextField label="Metric name" {...form.register("metric_key")} error={form.formState.errors.metric_key?.message} />
+      <TextField label="Value" inputMode="decimal" {...form.register("value")} error={form.formState.errors.value?.message} />
+      <TextField label="Unit" {...form.register("unit")} error={form.formState.errors.unit?.message} />
+      <TextField label="Shift label" {...form.register("shift_label")} error={form.formState.errors.shift_label?.message} />
+      <TextField label="Notes" {...form.register("notes")} error={form.formState.errors.notes?.message} />
+      <TextField label="Correction reason" {...form.register("reason")} error={form.formState.errors.reason?.message} />
+    </div>
+    {form.formState.errors.root?.message && <p className="field-error" role="alert">{form.formState.errors.root.message}</p>}
+    <div className="table-actions">
+      <button className="button button-green" type="submit" disabled={saving}>{saving ? "Saving…" : "Save correction"}</button>
+      <button className="table-action" type="button" onClick={onCancel}>Cancel</button>
+    </div>
+  </form>;
 }

@@ -14,7 +14,10 @@ This document describes the tracked evaluation API, not the complete target cont
 | GET | `/api/v1/tenants` | List the authenticated user's tenant memberships | Authenticated; membership-derived and tenant-scoped. |
 | GET/POST | `/api/v1/departments` | List/create departments | Tenant-scoped; create is role-restricted. |
 | GET/POST | `/api/v1/equipment` | List/register equipment | Tenant-scoped; create is role-restricted. |
-| GET/POST | `/api/v1/production-records` | List/create manual production records | Tenant-scoped; creation is not approval-gated or role-restricted. |
+| GET/POST | `/api/v1/production-records` | List/create manual production records | Tenant-scoped; creation is limited to production-entry roles. New records include entrant attribution and start as submitted. |
+| POST | `/api/v1/production-records/{record_id}/approve` | Approve a submitted production record | Tenant-scoped; limited to mill owners, factory managers, and department managers; self-approval is rejected. |
+| PATCH | `/api/v1/production-records/{record_id}` | Correct a production record with a required reason | Tenant-scoped; reviewer roles only; resets approval and records before/after state plus actor. |
+| GET | `/api/v1/production-records/{record_id}/revisions` | List a record's correction history | Tenant-scoped; includes correction actor, reason, and before/after state. |
 | GET/POST | `/api/v1/breakdowns` | List/report breakdowns | Tenant-scoped; reporting is not role-restricted. |
 | PATCH | `/api/v1/breakdowns/{breakdown_id}` | Assign/update/resolve a breakdown | Tenant-scoped; update is role-restricted. |
 | GET/POST | `/api/v1/shift-reports` | List/create shift handovers | Tenant-scoped; create is not role-restricted. |

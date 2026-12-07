@@ -12,6 +12,7 @@ export default async function WorkspaceLayout({ children }: Readonly<{ children:
   if (!token) redirect("/login");
   if (!millId) redirect("/select-mill");
   let millName = "Mill workspace";
+  let role: string | undefined;
   try {
     const response = await fetch(`${process.env.MILLOS_API_URL ?? "http://localhost:8000"}/api/v1/tenants`, {
       headers: { authorization: `Bearer ${token}` }, cache: "no-store",
@@ -19,10 +20,12 @@ export default async function WorkspaceLayout({ children }: Readonly<{ children:
     if (response.status === 401) redirect("/login");
     if (response.ok) {
       const mills = await response.json();
-      millName = mills.find((mill: { id: string }) => mill.id === millId)?.name ?? millName;
+      const selectedMill = mills.find((mill: { id: string }) => mill.id === millId);
+      millName = selectedMill?.name ?? millName;
+      role = selectedMill?.role;
     }
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error) throw error;
   }
-  return <QueryProvider><AppShell millName={millName}>{children}</AppShell></QueryProvider>;
+  return <QueryProvider><AppShell millName={millName} role={role}>{children}</AppShell></QueryProvider>;
 }

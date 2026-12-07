@@ -16,7 +16,7 @@ The starting Git checkpoint for this audit was `0049e20798a24f780deb9a2e7a8e1754
 | M0 | Preserve baseline research and existing implementation | Existing application and research preserved. |
 | M1 | Establish repository truth and feature matrix | **Complete for the tracked checkout and local evaluation environment.** No customer/domain validation or production deployment is claimed. |
 | M2 | Authentication and tenant security | **Partial.** Basic auth, tenant resolution, restricted PostgreSQL role, RLS, and selected two-tenant paths are tested. Email lifecycle, comprehensive RBAC, broad route coverage, and security hardening remain. |
-| M3 | Production, breakdown, and handover workflows | **Partial.** Basic APIs and selected restricted-role integration paths exist. Approval/correction attribution, recipient-specific handover acknowledgement, audit history, and complete browser-to-PostgreSQL flows remain. |
+| M3 | Production, breakdown, and handover workflows | **Partial.** Production entry, manager approval, reason-required correction, actor attribution, and revision history are implemented and covered by SQLite and restricted-role PostgreSQL API tests; the production UI exposes role-aware review/correction actions. Browser-to-PostgreSQL verification remains, as do breakdown lifecycle/history and recipient-specific handover acknowledgement. |
 | M4 | Maintenance workflows | **Not started.** No maintenance-task model/API/UI exists. |
 | M5 | Dashboard and reporting | **Partial.** Database-derived overview counts and freshness exist; operational filters, reports, and exports do not. |
 | M6 | Import/export and data validation | **Not started.** No import, export, idempotency, conflict, or failed-event pipeline exists. |
@@ -37,7 +37,8 @@ The starting Git checkpoint for this audit was `0049e20798a24f780deb9a2e7a8e1754
 - [x] Configure CI to provision PostgreSQL, apply migrations with the migration URL, and run restricted-role API/RLS tests; the updated GitHub workflow run is still pending.
 - [ ] Complete invitation, email verification, password recovery, and authentication abuse controls.
 - [ ] Define and enforce a server-side role/permission matrix on every operations endpoint.
-- [ ] Complete production approval/correction attribution, breakdown lifecycle/audit, and recipient-specific handovers.
+- [x] Implement production entry/review/correction attribution and revision history; API and restricted-role PostgreSQL tests pass.
+- [ ] Complete breakdown lifecycle/history and recipient-specific handover acknowledgement.
 - [ ] Implement maintenance, reporting filters, and secure import/export before claiming those workflows.
 - [ ] Add automated browser-to-PostgreSQL E2E and accessibility testing.
 - [ ] Establish backup/restore drills and staging/rollback procedures before pilot consideration.

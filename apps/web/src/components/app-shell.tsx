@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, Boxes, ClipboardCheck, Gauge, LogOut, Menu, Wrench } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+
+const MillRoleContext = createContext<string | undefined>(undefined);
+
+export function useMillRole() {
+  return useContext(MillRoleContext);
+}
 
 const nav = [
   { href: "/workspace", label: "Overview", icon: Gauge },
@@ -13,7 +19,7 @@ const nav = [
   { href: "/workspace/handovers", label: "Shift handovers", icon: ClipboardCheck },
 ];
 
-export function AppShell({ children, millName }: { children: ReactNode; millName?: string }) {
+export function AppShell({ children, millName, role }: { children: ReactNode; millName?: string; role?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -22,7 +28,7 @@ export function AppShell({ children, millName }: { children: ReactNode; millName
     router.push("/login");
     router.refresh();
   }
-  return <div className="app-frame">
+  return <MillRoleContext.Provider value={role}><div className="app-frame">
     <aside className={`app-sidebar ${menuOpen ? "sidebar-open" : ""}`}>
       <Link className="brand-lockup app-brand" href="/"><span className="brand-mark">M</span><span>MillOS</span></Link>
       <div className="sidebar-section-label">MILL WORKSPACE</div>
@@ -35,5 +41,5 @@ export function AppShell({ children, millName }: { children: ReactNode; millName
     </aside>
     {menuOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <div className="app-main"><header className="app-topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={19} /></button><div className="breadcrumb"><span>MillOS</span><span className="breadcrumb-slash">/</span><b>{nav.find((item) => item.href === pathname || (item.href !== "/workspace" && pathname.startsWith(item.href)))?.label ?? "Overview"}</b></div><div className="topbar-right"><span className="session-indicator"><span /> Connected session</span><div className="user-avatar" aria-label="Signed in user">U</div></div></header><div className="app-content">{children}</div></div>
-  </div>;
+  </div></MillRoleContext.Provider>;
 }

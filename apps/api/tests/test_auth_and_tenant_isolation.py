@@ -242,6 +242,7 @@ def test_production_review_records_actors_and_correction_history(client: TestCli
     assert created.status_code == 201, created.text
     record_id = created.json()["id"]
     assert created.json()["entered_by"] == entered_user["id"]
+    assert created.json()["entered_by_name"] == entered_user["display_name"]
     assert created.json()["approved_by"] is None
 
     self_approval = client.post(
@@ -255,6 +256,7 @@ def test_production_review_records_actors_and_correction_history(client: TestCli
     assert approval.status_code == 200, approval.text
     assert approval.json()["approval_status"] == "approved"
     assert approval.json()["approved_by"] == reviewer_user["id"]
+    assert approval.json()["approved_by_name"] == reviewer_user["display_name"]
     assert approval.json()["approved_at"] is not None
 
     correction = client.patch(
@@ -267,6 +269,7 @@ def test_production_review_records_actors_and_correction_history(client: TestCli
     assert correction.json()["approval_status"] == "submitted"
     assert correction.json()["entered_by"] == entered_user["id"]
     assert correction.json()["approved_by"] is None
+    assert correction.json()["approved_by_name"] is None
 
     revisions = client.get(
         f"/api/v1/production-records/{record_id}/revisions", headers=reviewer_headers

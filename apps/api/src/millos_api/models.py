@@ -14,7 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
 
@@ -148,6 +148,16 @@ class ProductionRecord(Base):
     )
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    entered_by_user: Mapped[User | None] = relationship(foreign_keys=[entered_by])
+    approved_by_user: Mapped[User | None] = relationship(foreign_keys=[approved_by])
+
+    @property
+    def entered_by_name(self) -> str | None:
+        return self.entered_by_user.display_name if self.entered_by_user else None
+
+    @property
+    def approved_by_name(self) -> str | None:
+        return self.approved_by_user.display_name if self.approved_by_user else None
 
 
 class ProductionRecordRevision(Base):

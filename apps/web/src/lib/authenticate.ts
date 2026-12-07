@@ -7,6 +7,23 @@ const registerSchema = loginSchema.extend({
   tenant_name: z.string().trim().min(2).max(160),
 });
 
+function getErrorMessage(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((issue) => {
+        if (typeof issue === "string") return issue;
+        if (issue && typeof issue === "object" && "msg" in issue && typeof issue.msg === "string") {
+          return issue.msg;
+        }
+        return null;
+      })
+      .filter((message): message is string => message !== null);
+    if (messages.length > 0) return messages.join(" ");
+  }
+  return fallback;
+}
+
 export async function authenticate(request: NextRequest, registering: boolean) {
   const input = await request.json().catch(() => null);
   const parsed = (registering ? registerSchema : loginSchema).safeParse(input);
@@ -23,7 +40,8 @@ export async function authenticate(request: NextRequest, registering: boolean) {
     });
     if (!authResponse.ok) {
       const result = await authResponse.json().catch(() => ({}));
-      return NextResponse.json({ error: result.detail ?? "Sign in could not be completed." }, { status: authResponse.status });
+      const fallback = registering ? "Account could not be created." : "Sign in could not be completed.";
+      return NextResponse.json({ error: getErrorMessage(result.detail, fallback) }, { status: authResponse.status });
     }
     const { access_token: accessToken, expires_in: expiresIn } = await authResponse.json();
     const millsResponse = await fetch(`${apiRoot}/api/v1/tenants`, {

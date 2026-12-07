@@ -2,9 +2,15 @@
 
 ## Unreleased — 7 December 2026
 
+### Added
+
+- Add role-restricted production approval and reason-required correction endpoints with entrant/reviewer attribution and tenant-scoped before/after revision history.
+- Add role-aware production review and correction controls to the workspace, including visible entrant and approver names.
+
 ### Fixed
 
 - Make tenant registration atomic when access-token creation fails, so a failed signup does not persist an account that cannot authenticate.
+- Convert FastAPI validation-detail arrays into readable authentication form errors instead of rendering structured objects and crashing the React page.
 - Allow Alembic migrations to use a separately configured migration-owner database URL while keeping the API's runtime URL restricted; reject production migrations when the separate URL is missing.
 - Reject breakdown resolution timestamps that precede the recorded start time; normalize breakdown start/end values to UTC for reliable comparison.
 
@@ -13,6 +19,7 @@
 - Extend restricted-role PostgreSQL API coverage for production entry, breakdown resolution, handover acknowledgement, dashboard results, and cross-tenant access attempts.
 - Confirm local PostgreSQL migrations reach `ad81c4f13b2e` and the API database role cannot create in the `public` schema.
 - Configure CI to start PostgreSQL 17, provision the restricted test role, apply migrations, and run the RLS-backed API integration tests; local bootstrap/test execution passed.
+- Verify production entry, approval, correction, and revision reads in the API suite and restricted-role PostgreSQL suite: 9 tests passed.
 
 ### Documentation
 

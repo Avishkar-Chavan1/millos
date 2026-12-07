@@ -7,20 +7,22 @@ API commands below run from `apps/api`; web commands run from `apps/web`.
 
 ## Current run record
 
-- API lint: `.venv\Scripts\ruff.exe check src tests migrations scripts` — passed.
-- API tests without PostgreSQL variables: `.venv\Scripts\pytest.exe -o addopts= -q` — **5 passed, 2 skipped** (the PostgreSQL-only tests skip as expected), with one upstream Starlette/httpx deprecation warning.
-- API tests with `MILLOS_PG_TEST_URL` and `MILLOS_PG_ADMIN_TEST_URL`: `.venv\Scripts\pytest.exe -o addopts= -q` — **7 passed**, with one upstream Starlette/httpx deprecation warning.
+- API lint: `.venv\Scripts\ruff.exe check src tests migrations` — passed.
+- API tests with `MILLOS_PG_TEST_URL` and `MILLOS_PG_ADMIN_TEST_URL`: `.venv\Scripts\pytest.exe -o addopts= -q` — **9 passed**, with one upstream Starlette/httpx deprecation warning. The local run used the database URLs from `apps/api/.env.example`; credentials there are development-only placeholders.
 - Frontend lint: `npm run lint` — passed.
 - Frontend type-check: `npx tsc --noEmit` — passed.
-- Production build: `npm run build` — passed.
+- Production build and its TypeScript compilation: `npm run build` — passed.
 - PostgreSQL: PostgreSQL 17 Compose service was healthy; local schema reached `ad81c4f13b2e`. A disposable fresh database also migrated to head using the migration-owner URL while the runtime URL was invalid; restricted application-role access was confirmed.
 - Migration guard: `APP_ENV=production` without `MIGRATION_DATABASE_URL` was rejected before Alembic connected to a database.
 - Browser smoke: 7 routes were loaded at 3 viewport widths (21 route/viewport checks). All returned HTTP 200, no horizontal document overflow was observed, and no page exceptions were reported.
+- Browser authentication check against the isolated PostgreSQL-backed API: signup rejected a reserved `.invalid` email with a visible validation message and no React runtime error. A synthetic valid signup and membership lookup succeeded; the local PostgreSQL connection then timed out on subsequent workspace requests, returning 500, so production entry→approval→correction could not be completed through the browser.
+- Cleanup of that synthetic browser signup is pending because the local PostgreSQL connection was unavailable; remove only the synthetic test tenant/user when database connectivity returns.
 - CI history: the two most recent GitHub Actions runs before these audit changes succeeded. CI now provisions PostgreSQL 17, creates the restricted application role, applies migrations with the migration URL, and runs the RLS/API tests. The bootstrap and full test command were verified locally; a GitHub Actions run of this updated workflow is still pending.
 
 ## Test evidence limits and known gaps
 
-- The local browser smoke test used the SQLite-backed development API. It was not a browser-to-PostgreSQL operational workflow test.
+- The previous local browser smoke test used the SQLite-backed development API. It was not a browser-to-PostgreSQL operational workflow test. Production review/correction UI has only been build-verified in this run.
+- The attempted browser-to-PostgreSQL workflow was blocked by local database connection timeouts after signup; API behavior remains covered by the passing restricted-role test suite.
 - PostgreSQL integration tests exercise selected tenant-scoped API paths using a restricted role and two synthetic tenants. They do not prove every route or permission boundary secure.
 - Browser checks verified route rendering and viewport overflow only. They are not automated end-to-end data-entry tests, device tests, keyboard audits, or accessibility scans.
 - No import/export, maintenance, password recovery, email verification, backup/restore, performance, or real-device tests exist.

@@ -108,7 +108,9 @@ class ProductionResponse(BaseModel):
     received_at: datetime
     approval_status: str
     entered_by: UUID | None
+    entered_by_name: str | None
     approved_by: UUID | None
+    approved_by_name: str | None
     approved_at: datetime | None
     department_id: UUID | None
     notes: str | None
