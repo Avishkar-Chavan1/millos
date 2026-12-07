@@ -20,6 +20,7 @@
 - Confirm local PostgreSQL migrations reach `ad81c4f13b2e` and the API database role cannot create in the `public` schema.
 - Configure CI to start PostgreSQL 17, provision the restricted test role, apply migrations, and run the RLS-backed API integration tests; local bootstrap/test execution passed.
 - Verify production entry, approval, correction, and revision reads in the API suite and restricted-role PostgreSQL suite: 9 tests passed.
+- Verify GitHub Actions run 3 for `efcd71e`: API and web jobs passed.
 
 ### Documentation
 

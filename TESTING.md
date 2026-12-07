@@ -17,7 +17,7 @@ API commands below run from `apps/api`; web commands run from `apps/web`.
 - Browser smoke: 7 routes were loaded at 3 viewport widths (21 route/viewport checks). All returned HTTP 200, no horizontal document overflow was observed, and no page exceptions were reported.
 - Browser authentication check against the isolated PostgreSQL-backed API: signup rejected a reserved `.invalid` email with a visible validation message and no React runtime error. A synthetic valid signup and membership lookup succeeded; the local PostgreSQL connection then timed out on subsequent workspace requests, returning 500, so production entry→approval→correction could not be completed through the browser.
 - Cleanup of that synthetic browser signup is pending because the local PostgreSQL connection was unavailable; remove only the synthetic test tenant/user when database connectivity returns.
-- CI history: the two most recent GitHub Actions runs before these audit changes succeeded. CI now provisions PostgreSQL 17, creates the restricted application role, applies migrations with the migration URL, and runs the RLS/API tests. The bootstrap and full test command were verified locally; a GitHub Actions run of this updated workflow is still pending.
+- GitHub Actions run 3 for `efcd71e` — **success**. The API job passed Ruff, restricted-role database provisioning, Alembic upgrade, and **9 tests**; the web job passed lint and production build. One upstream Starlette/httpx deprecation warning and the runner's Node.js 20 deprecation warning remain.
 
 ## Test evidence limits and known gaps
 
