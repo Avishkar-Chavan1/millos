@@ -1,21 +1,39 @@
 # Verification plan and current report
 
+**Last verified:** 7 December 2026
+**Scope:** local development environment only. The feature matrix records the evidence and gaps per workflow.
+
+API commands below run from `apps/api`; web commands run from `apps/web`.
+
+## Current run record
+
+- API lint: `.venv\Scripts\ruff.exe check src tests migrations` — passed.
+- API tests without PostgreSQL variables: `.venv\Scripts\pytest.exe -o addopts= -q` — **5 passed, 2 skipped** (the PostgreSQL-only tests skip as expected), with one upstream Starlette/httpx deprecation warning.
+- API tests with `MILLOS_PG_TEST_URL` and `MILLOS_PG_ADMIN_TEST_URL`: `.venv\Scripts\pytest.exe -o addopts= -q` — **7 passed**, with one upstream Starlette/httpx deprecation warning.
+- Frontend lint: `npm run lint` — passed.
+- Frontend type-check: `npx tsc --noEmit` — passed.
+- Production build: `npm run build` — passed.
+- PostgreSQL: PostgreSQL 17 Compose service was healthy; local schema reached `ad81c4f13b2e`. A disposable fresh database also migrated to head using the migration-owner URL while the runtime URL was invalid; restricted application-role access was confirmed.
+- Migration guard: `APP_ENV=production` without `MIGRATION_DATABASE_URL` was rejected before Alembic connected to a database.
+- Browser smoke: 7 routes were loaded at 3 viewport widths (21 route/viewport checks). All returned HTTP 200, no horizontal document overflow was observed, and no page exceptions were reported.
+- CI history: the two most recent GitHub Actions runs before this audit commit succeeded. The workflow does not provision PostgreSQL, so its PostgreSQL-only integration tests are skipped.
+
+## Test evidence limits and known gaps
+
+- The local browser smoke test used the SQLite-backed development API. It was not a browser-to-PostgreSQL operational workflow test.
+- PostgreSQL integration tests exercise selected tenant-scoped API paths using a restricted role and two synthetic tenants. They do not prove every route or permission boundary secure.
+- Browser checks verified route rendering and viewport overflow only. They are not automated end-to-end data-entry tests, device tests, keyboard audits, or accessibility scans.
+- No import/export, maintenance, password recovery, email verification, backup/restore, performance, or real-device tests exist.
+- The application has not been tested with customer data or connected to industrial equipment.
+- Starlette's `TestClient` currently triggers an upstream deprecation warning concerning `httpx`; dependency compatibility should be reviewed separately.
+
 ## Planned test layers
 
-- Frontend: type-check, lint, accessible component behavior, responsive smoke, and end-to-end operational flows.
-- API: domain rules, request/response validation, auth, role permissions, tenant isolation, pagination, audit and error behavior.
-- PostgreSQL: migrations, constraints, row-level security with distinct app roles and tenants, backup/restore.
-- Ingestion: CSV validation, idempotency, retry, invalid event quarantine, provenance, conflicts.
-- Gateway: simulator-only outage/store-forward/restart/backlog/clock skew/device disconnect. No real OT test without authorization.
-- Security: IDOR, escalation, injection, XSS/CSRF, secret scanning, dependency review, upload limits.
+- API: validation, auth lifecycle, complete server-side RBAC, tenant isolation, operational state transitions, audit history, and error behavior.
+- PostgreSQL: migration upgrade/rollback policy, integrity constraints, forced RLS under the restricted role, cross-tenant read/write denial, and backup/restore.
+- Web: automated operational workflows through the browser and API, loading/error/empty states, responsive layout, keyboard access, and automated accessibility checks.
+- Ingestion: CSV/Excel/API validation, idempotency, retries, conflict visibility, failed-event handling, provenance, and safe export.
+- Gateway (simulator only): outage/store-forward, restart/backlog, duplicate delivery, clock skew, and disconnect/recovery. No real OT testing without authorization.
+- Security: tenant isolation, role escalation, injection, XSS/CSRF, rate limits, secret handling, dependency review, and secure upload/export behavior.
 
-## Run record — 7 December 2026
-
-- API: `uv run ruff check src tests migrations` — passed.
-- API: `uv run pytest -q` with local PostgreSQL app/admin test URLs — 5 passed. This includes direct RLS isolation and authenticated API tenant isolation under the restricted app role.
-- API: `uv run pytest -q` without PostgreSQL integration URLs — 3 passed, 2 PostgreSQL-only tests skipped as expected.
-- Database: Alembic upgraded the local SQLite migration database and local PostgreSQL 17 development container to revision `ad81c4f13b2e`.
-- Frontend: `npm run lint`, `npx tsc --noEmit`, `npm run build` — all passed. Production build generated the public/auth/workspace routes.
-- Warning: Starlette emits a deprecation warning about using `httpx` with TestClient and recommends `httpx2`.
-
-These checks are local development evidence only. Visual/browser QA, mobile-device QA, accessibility audit, backup restore, performance, and security review remain outstanding. Passing API tests do not validate domain formulas or workflows with mill personnel.
+Passing checks are not customer acceptance, security certification, or proof of pilot/production readiness.

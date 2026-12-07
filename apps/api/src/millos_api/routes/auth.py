@@ -34,20 +34,24 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         db.execute(text("SELECT set_config('millos.bootstrap', 'true', true)"))
     db.add_all([user, tenant])
-    db.flush()
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(
-            text("SELECT set_config('millos.user_id', :user_id, true)"), {"user_id": str(user.id)}
-        )
-    db.add(Membership(tenant_id=tenant.id, user_id=user.id, role=MillRole.OWNER.value))
     try:
+        db.flush()
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            db.execute(
+                text("SELECT set_config('millos.user_id', :user_id, true)"),
+                {"user_id": str(user.id)},
+            )
+        db.add(Membership(tenant_id=tenant.id, user_id=user.id, role=MillRole.OWNER.value))
+        token, duration = create_access_token(user.id)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Account could not be created"
         ) from exc
-    token, duration = create_access_token(user.id)
+    except HTTPException:
+        db.rollback()
+        raise
     return TokenResponse(access_token=token, expires_in=duration)
 
 

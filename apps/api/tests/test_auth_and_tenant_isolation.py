@@ -79,6 +79,31 @@ def test_register_login_and_password_not_stored_plaintext(client: TestClient):
     assert bad_login.status_code == 401
 
 
+def test_registration_rolls_back_when_authentication_is_unconfigured(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    def settings_without_secret():
+        return config.Settings(app_env="test", jwt_secret=None)
+
+    monkeypatch.setattr("millos_api.routes.auth.get_settings", settings_without_secret)
+    monkeypatch.setattr("millos_api.security.get_settings", settings_without_secret)
+    payload = {
+        "email": "retry@example.com",
+        "password": "Correct-Horse-Battery-32!",
+        "display_name": "Demo User",
+        "tenant_name": "Synthetic Retry Mill",
+    }
+
+    failed_registration = client.post("/api/v1/auth/register", json=payload)
+
+    assert failed_registration.status_code == 503
+    monkeypatch.setattr("millos_api.routes.auth.get_settings", config.get_settings)
+    monkeypatch.setattr("millos_api.security.get_settings", config.get_settings)
+    config.get_settings.cache_clear()
+    retry = client.post("/api/v1/auth/register", json=payload)
+    assert retry.status_code == 201, retry.text
+
+
 def test_tenant_context_prevents_cross_mill_access(client: TestClient):
     owner_a, _mill_a = register(client, "a@example.com", "Synthetic Mill A")
     _owner_b, mill_b = register(client, "b@example.com", "Synthetic Mill B")
@@ -115,3 +140,52 @@ def test_equipment_and_production_records_are_tenant_scoped(client: TestClient):
     assert created.status_code == 201, created.text
     assert created.json()["source"] == "manual"
     assert client.get("/api/v1/production-records", headers=headers_b).json() == []
+
+
+def test_breakdown_resolution_end_must_follow_start(client: TestClient):
+    token, _ = register(client, "breakdown@example.com", "Synthetic Breakdown Mill")
+    headers = {"Authorization": f"Bearer {token}"}
+    equipment = client.post(
+        "/api/v1/equipment",
+        headers=headers,
+        json={"tag": "SYN-BOILER-01", "name": "Synthetic boiler", "category": "boiler"},
+    )
+    assert equipment.status_code == 201, equipment.text
+    breakdown = client.post(
+        "/api/v1/breakdowns",
+        headers=headers,
+        json={
+            "equipment_id": equipment.json()["id"],
+            "category": "synthetic test",
+            "started_at": "2026-12-07T10:00:00+05:30",
+        },
+    )
+    assert breakdown.status_code == 201, breakdown.text
+
+    invalid_resolution = client.patch(
+        f"/api/v1/breakdowns/{breakdown.json()['id']}",
+        headers=headers,
+        json={
+            "status": "resolved",
+            "ended_at": "2026-12-07T09:00:00+05:30",
+            "resolution_notes": "Synthetic repair",
+        },
+    )
+    assert invalid_resolution.status_code == 422
+
+    valid_resolution = client.patch(
+        f"/api/v1/breakdowns/{breakdown.json()['id']}",
+        headers=headers,
+        json={
+            "status": "resolved",
+            "ended_at": "2026-12-07T04:45:00+00:00",
+            "resolution_notes": "Synthetic repair",
+        },
+    )
+    assert valid_resolution.status_code == 200, valid_resolution.text
+    missing_end = client.patch(
+        f"/api/v1/breakdowns/{breakdown.json()['id']}",
+        headers=headers,
+        json={"ended_at": None},
+    )
+    assert missing_end.status_code == 422

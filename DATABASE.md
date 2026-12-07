@@ -2,7 +2,7 @@
 
 PostgreSQL is the target. UUID keys and timezone-aware timestamps are used. Tenant-owned relationships must have composite `(tenant_id, id)` uniqueness and foreign keys to prevent cross-tenant references. Application-level scoping and PostgreSQL RLS are both required.
 
-## Initial ERD (logical)
+## Target ERD (logical, not fully implemented)
 
 ```mermaid
 erDiagram
@@ -41,4 +41,12 @@ erDiagram
 | audit_logs | tenant_id, id, actor_id, action, entity type/id, occurred_at, request_id, diff metadata | Append-only application interface; no secrets in metadata. |
 | integration events (future) | tenant_id, source, device/tag, message_id, event/receive time, value/unit/quality, processing state | Idempotency key; never silently discard; conflicts preserved. |
 
-The eventual migrations must implement CHECK constraints, tenant-scoped indexes, RLS policies, role separation, audit strategy and deletion/retention rules. This document is a logical model, not evidence of a deployed schema.
+## Current migrated schema
+
+The tracked migrations currently create `tenants`, `users`, `memberships`, `departments`, `equipment`, `production_records`, `breakdowns`, `shift_reports`, and `audit_logs`. Production uses a shift label rather than a configured shift entity. The following target entities are not present: production lines, maintenance tasks, machine readings, and ingestion events.
+
+PostgreSQL tenant-owned tables have RLS enabled and forced. Selected tenant-aware keys and foreign-key checks are exercised by the PostgreSQL integration tests. `users` is a global identity table and does not have tenant RLS; identity exposure and the intended account-sharing model require further review.
+
+Runtime API credentials and schema-migration credentials are separate configuration values: the API uses the restricted runtime role, while Alembic may use `MIGRATION_DATABASE_URL`. Never provide the migration-owner URL to a deployed API service.
+
+The target ERD above is a design reference, not a description of the current database. Constraints, tenant-scoped indexes, role separation, audit retention/immutability, and deletion policy still require a complete schema and product review. Current schema/migration evidence and limits are summarized in [`docs/feature-verification-matrix.md`](docs/feature-verification-matrix.md).

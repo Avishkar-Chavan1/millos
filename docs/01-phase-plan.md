@@ -4,7 +4,7 @@ This plan gates implementation on validated workflows. Estimates and timelines a
 
 | Phase | Milestone | Acceptance criteria / evidence gate |
 |---|---|---|
-| 0 — Workspace and tools | P0-A Inventory | Workspace, Git, runtimes, and available services recorded; this is complete for the current checkout, with runtime versions still unverified. |
+| 0 — Workspace and tools | P0-A Inventory | Workspace, tracked implementation, Git checkpoint, runtimes, and available local services inventoried. |
 | 1 — Industry and discovery | P1-A Evidence brief | Public process/regulatory context and public competitor claims cited; fact/assumption/hypothesis distinction maintained. |
 |  | P1-B Workflow validation | Interview and observation notes from real mill personnel, roles, current artifacts, pain frequency/severity, and consent/access boundaries. No fabricated validation. |
 |  | P1-C Opportunity decision | Select, revise, or reject wedge using evidence; identify buyer, champion, users, system of record, and integration boundary. |
@@ -19,11 +19,13 @@ This plan gates implementation on validated workflows. Estimates and timelines a
 
 ## Current milestone status
 
-- P0-A: workspace inventory completed; runtime versions/service access remain unverified.
+- P0-A: repository and local runtime inspection completed; current baseline checkpoint is `0049e20798a24f780deb9a2e7a8e17540658c3e8`.
 - P1-A: initial evidence brief completed in [`02-industry-and-competitor-research.md`](02-industry-and-competitor-research.md).
 - P1-B: discovery protocol and interview/observation templates prepared in [`04-customer-discovery-kit.md`](04-customer-discovery-kit.md); field execution not started and requires real mill access.
 - P1-C: not started; depends on collected evidence and an opportunity decision.
-- No coding, tests, deployment, spending, or customer data processing has occurred.
+- Application implementation exists and is partially verified; the current evidence and gaps are in [`feature-verification-matrix.md`](feature-verification-matrix.md).
+- Local API/web, PostgreSQL migration/RLS paths, and viewport smoke checks were run. The browser test used SQLite and is not full browser-to-PostgreSQL E2E.
+- No production deployment, paid service, real customer/process data access, or real equipment connection has occurred.
 
 ## Prioritization rule for MVP candidates
 

@@ -1,46 +1,53 @@
 # MillOS build plan and live task list
 
 **Updated:** 7 December 2026  
-**Execution mode:** incremental, evidence-backed. Production deployment, real mill data, and physical OT connections are explicitly out of scope until authorized.
+**Execution mode:** incremental and evidence-backed. Production deployment, real mill data, paid services, and physical OT connections remain out of scope without explicit authorization.
 
-## Repository audit (complete)
+## Current truth
 
-- Existing work: `docs/00` through `docs/04` covering initial workspace assessment, industry/competitor research, discovery preparation, plan, and traceability.
-- No code, tests, migrations, dependencies, or previous commits.
-- Available: Git, Node v24.21.0, npm 11.19.0, Docker CLI/engine, uv 0.11.23, Python 3.13.14 managed by uv.
-- Missing/unavailable: Flutter, .NET SDK.
-- Next.js official installation requirement is Node 20.9+; local Node meets it. Source: https://nextjs.org/docs/app/getting-started/installation.
+The repository is an existing evaluation build, not a greenfield project. The code, tests, migrations, runtime, Docker configuration, CI, and documentation were inspected. The evidence-based status and exact limitations are in [`docs/feature-verification-matrix.md`](docs/feature-verification-matrix.md); that matrix is the source of truth when older planning documents differ.
+
+The starting Git checkpoint for this audit was `0049e20798a24f780deb9a2e7a8e17540658c3e8` (`main`). Audit fixes and documentation updates are being prepared as one coherent checkpoint; they are not yet pushed.
 
 ## Milestones
 
-| ID | Milestone | Gate |
+| ID | Milestone | Current status |
 |---|---|---|
-| M0 | Audit and preserve research | Workspace inventory and tool constraints captured. **Complete.** |
-| M1 | PRD, architecture, data/security/API contracts | Initial baseline documented; founder/customer domain review remains. **In progress.** |
-| M2 | Runnable foundations | Next.js and FastAPI foundations scaffolded; lint/type/build and API checks underway. **In progress.** |
-| M3 | Identity and tenant safety | Auth, mill creation/membership, role checks, PostgreSQL RLS and API cross-tenant tests pass locally. **Engineering slice complete; hardening remains.** |
-| M4 | Core operations | Equipment, production with required shift label, breakdown reporting/status, shift reports/ack endpoints, dashboard and audit records implemented. **Partial; assignment workflow/ack identity need follow-up.** |
-| M5 | Operational UX | Web operator workflows and freshness/empty states scaffolded; browser/mobile/accessibility checks remain. **Partial.** |
-| M6 | Data integration | Approved import pipeline, validation, provenance, idempotency, conflict visibility and offline sync semantics. |
-| M7 | Analytics/reporting | Only domain-approved calculations, source/quality visibility, exports and notification lifecycle. |
-| M8 | Gateway prototype | Isolated simulator-first read-only adapters and store-forward behavior; no real plant connection assumed. |
-| M9 | Verification/hardening | Automated test results, security review, backup/restore evidence, deploy readiness and limitations. |
-| M10 | Pilot readiness | Real mill discovery and sponsor approval, agreed metrics, onboarding and support. |
+| M0 | Preserve baseline research and existing implementation | Existing application and research preserved. |
+| M1 | Establish repository truth and feature matrix | **Complete for the tracked checkout and local evaluation environment.** No customer/domain validation or production deployment is claimed. |
+| M2 | Authentication and tenant security | **Partial.** Basic auth, tenant resolution, restricted PostgreSQL role, RLS, and selected two-tenant paths are tested. Email lifecycle, comprehensive RBAC, broad route coverage, and security hardening remain. |
+| M3 | Production, breakdown, and handover workflows | **Partial.** Basic APIs and selected restricted-role integration paths exist. Approval/correction attribution, recipient-specific handover acknowledgement, audit history, and complete browser-to-PostgreSQL flows remain. |
+| M4 | Maintenance workflows | **Not started.** No maintenance-task model/API/UI exists. |
+| M5 | Dashboard and reporting | **Partial.** Database-derived overview counts and freshness exist; operational filters, reports, and exports do not. |
+| M6 | Import/export and data validation | **Not started.** No import, export, idempotency, conflict, or failed-event pipeline exists. |
+| M7 | Responsive UX and browser QA | **Partial.** Route/viewport smoke passed; full workflow E2E, keyboard/accessibility, and device testing remain. |
+| M8 | Staging and operational infrastructure | **Local development only.** Compose PostgreSQL, migrations, health/readiness endpoints, and templates exist; staging, TLS, monitoring, backups, restore, and rollback evidence do not. |
+| M9 | Simulator-first gateway | **Not started.** No simulator or protocol connector exists. |
+| M10 | Controlled pilot | **Blocked.** Requires completion of critical workflows, security and restore evidence, mill validation, and explicit sponsor/founder approval. |
 
 ## Current task queue
 
-- [x] Audit repository and tools; preserve research.
-- [x] Write initial PRD, architecture, ERD, API plan, security model, and test plan; founder/domain validation remains.
-- [x] Scaffold web and API foundations with environment templates. Gateway remains a later phase.
-- [x] Implement the initial tenant-safe operations slice; maintenance assignment, approvals, and offline sync remain.
-- [x] Install/manage Python through uv and create dependency lock.
-- [x] Run local PostgreSQL migration and RLS/API isolation verification.
-- [ ] Finish frontend check run and update traceability with test IDs/results.
+- [x] Inventory implementation, migrations, tests, Docker, CI, and documentation.
+- [x] Verify local API/web health and inspect SQLite and PostgreSQL state.
+- [x] Run API, PostgreSQL, frontend, build, and browser viewport checks; record limits.
+- [x] Create the feature verification matrix and reconcile contradictory status documentation.
+- [x] Separate migration-owner credentials from the restricted application database URL.
+- [x] Make registration atomic when authentication-token creation fails and add a regression test.
+- [x] Expand restricted-role PostgreSQL tests for production, breakdown resolution, dashboard, and handover paths.
+- [ ] Run RLS/API tests in CI against PostgreSQL instead of allowing them to skip.
+- [ ] Complete invitation, email verification, password recovery, and authentication abuse controls.
+- [ ] Define and enforce a server-side role/permission matrix on every operations endpoint.
+- [ ] Complete production approval/correction attribution, breakdown lifecycle/audit, and recipient-specific handovers.
+- [ ] Implement maintenance, reporting filters, and secure import/export before claiming those workflows.
+- [ ] Add automated browser-to-PostgreSQL E2E and accessibility testing.
+- [ ] Establish backup/restore drills and staging/rollback procedures before pilot consideration.
 
-## Engineering rules
+## Engineering and release rules
 
-- No production credentials, data, or network access to mill equipment in this repository.
-- Demo fixtures must be labelled synthetic at source and in the UI.
-- Do not state RLS works until a PostgreSQL-backed test proves it under distinct roles/tenants.
-- Do not implement disputed industrial formula definitions until a mill domain owner approves the data dictionary.
-- Do not deploy, create external accounts, or incur paid services without explicit approval.
+- Preserve existing code and keep changes scoped to the current milestone.
+- No production credentials, real customer/process data, paid accounts, or network access to mill equipment without explicit authorization.
+- Demo fixtures must be synthetic and clearly labelled.
+- Do not infer industrial calculations or domain workflows; obtain mill-domain approval for definitions and units.
+- Do not call MillOS pilot-ready or production-ready based on a successful build or a narrow test suite.
+- Keep manual and machine-originated records distinct. No real OT connection without customer authorization; initial connectivity must be read-only.
+- Every milestone must update `CHANGELOG.md`, `BUILD_PLAN.md`, `TESTING.md`, and the feature matrix with evidence and unresolved risks.

@@ -46,7 +46,7 @@ Create the API's local environment file if you do not already have one. It is ig
 if (-not (Test-Path apps/api/.env)) { Copy-Item apps/api/.env.example apps/api/.env }
 ```
 
-Open `apps/api/.env` and set `JWT_SECRET` to a unique random value for local development. The example database URL is configured for the local Compose database; do not use these development credentials in a deployed environment.
+Open `apps/api/.env` and set `JWT_SECRET` to a unique random value for local development. The example separates the restricted runtime `DATABASE_URL` from the owner `MIGRATION_DATABASE_URL`, which Alembic uses for schema changes. These credentials are for local development only. In deployed environments, provide the migration URL only to a separate migration job, never to the API service.
 
 In a new PowerShell terminal:
 

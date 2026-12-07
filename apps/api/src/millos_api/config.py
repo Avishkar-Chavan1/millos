@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     database_url: str = "sqlite:///./millos-dev.db"
+    migration_database_url: str | None = None
     jwt_secret: SecretStr | None = None
     jwt_issuer: str = "millos"
     access_token_minutes: int = 30

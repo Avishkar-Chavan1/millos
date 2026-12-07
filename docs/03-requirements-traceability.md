@@ -1,24 +1,28 @@
-# MillOS requirements traceability — initial baseline
+# MillOS requirements traceability
 
-**Baseline:** Initial Phase 0–2 baseline with implementation evidence, updated 7 December 2026. Implemented statuses are limited to the behavior and local verification listed here; customer/domain acceptance is still pending.
+**Status:** Updated 7 December 2026 after repository implementation audit.
+**Evidence source:** [`feature-verification-matrix.md`](feature-verification-matrix.md) is authoritative for implementation status and test scope. Customer/domain acceptance remains pending.
 
-| Req ID | Requirement / boundary | Phase | Acceptance evidence | Planned verification ID(s) | Status |
-|---|---|---|---|---|---|
-| GOV-001 | Separate verified facts, assumptions, hypotheses, and customer validation | 1 | Research ledger and interview evidence distinguish each class | DOC-001 review | In progress |
-| GOV-002 | Do not claim customer validation without interviews | 1 | No fabricated customer statements/results; consented notes available | DOC-002 review | Open |
-| GOV-003 | Maintain decision, risk, known-issues registers | 0+ | Registers updated at each milestone | DOC-003 review | In progress |
-| GOV-004 | Every product feature maps to verification | 2+ | Requirement IDs link to acceptance cases and executed results | TRACE-001 completeness check | Open |
-| PROD-001 | Record production report with configured units, shift, timestamps, source, status and traceability | 2–4 | Manual create/list API stores required shift label, source, event/receive timestamps and submission status; edit/approve/export and mill-approved definitions remain | `test_equipment_and_production_records_are_tenant_scoped`; PostgreSQL API isolation run; web production route build | Implemented (verified locally; domain approval pending) |
-| PROD-002 | Show freshness, missing entries and data quality warnings | 2–5 | Dashboard indicates as-of/latest record timestamps and explicit empty/available status; configurable required-field/stale warnings remain | Dashboard route code review; web build; no dashboard behavioral test yet | Implemented (partially verified) |
-| MAINT-001 | Report breakdown against configured machine registry and capture assignment/status | 2–4 | Requester, asset, event time, priority, assignee and status transition recorded | Breakdown APIs present; automated lifecycle/assignment test not yet added | Implemented (unverified/partial) |
-| MAINT-002 | Capture downtime and resolution with source/approval trail; do not infer official totals | 2–4 | Mill-approved start/end semantics and audited correction | Unit/API/audit tests (TBD) | Proposed |
-| SHIFT-001 | Create handover and track acknowledgement by intended recipient/shift | 2–4 | Shift report create/list and acknowledgement timestamp; recipient identity/authorization remains incomplete | Current automated coverage does not test handover lifecycle | Implemented (partial/unverified) |
-| ACCESS-001 | Configure roles per mill and department with least privilege | 2–3 | Role checks and tenant isolation; department-scoped authorization matrix remains incomplete | `test_auth_and_tenant_isolation.py`; `test_postgres_rls.py`; 5 API tests passed locally on PostgreSQL | Implemented (partially verified) |
-| SYNC-001 | Offline entries retry safely; conflicts and failed sync are visible | 2–5 | Reconnect, duplicate retry, conflict and lost-session scenarios documented | Not implemented | Deferred |
-| INT-001 | Use only authorized documented APIs or approved imports | 2,5 | Signed scope, provenance, mapping, reconciliation and failure handling | Connector/API integration tests (TBD) | Boundary |
-| SAFE-001 | No safety-critical machinery control | All | No control commands or write paths to PLC/DCS/machinery in product scope | Architecture/security review | Boundary |
-| DATA-001 | Use synthetic demo records clearly labelled; protect customer data | 3+ | Seed data tagged synthetic; tenant access, retention and export controls reviewed | Security/privacy tests (TBD) | Proposed |
+| Req ID | Requirement / boundary | Phase | Acceptance evidence | Verification evidence / status |
+|---|---|---|---|---|
+| GOV-001 | Separate verified facts, assumptions, hypotheses, and customer validation | 1 | Research ledger distinguishes each class | Research material exists; field validation not started. **Partial.** |
+| GOV-002 | Do not claim customer validation without interviews | 1 | No fabricated customer statements/results; consented notes available | No interviews or customer claims are recorded. **Current boundary.** |
+| GOV-003 | Maintain decision, risk, and known-issues registers | 0+ | Registers updated at each milestone | Research registers exist; engineering risks now live in build plan and feature matrix. **Partial.** |
+| GOV-004 | Every product feature maps to verification | 2+ | Requirements link to acceptance cases and executed results | Feature matrix maps implementation to test evidence and gaps; a full case-level trace is not complete. **Partial.** |
+| PROD-001 | Record production with configured units, shift, timestamps, source, status, and traceability | 2–4 | Manual create/list stores shift label, unit, source, event/receive timestamps, and status | API and restricted-role PostgreSQL paths tested. No entered/approved attribution, approval, correction history, filters, or export. **Partial.** |
+| PROD-002 | Show freshness, missing entries, and data-quality warnings | 2–5 | Dashboard reports source/freshness and explicit empty/available state | Database-derived overview and empty state exist; selected API test asserts counts. No filters, approved KPIs, or data-quality warning rules. **Partial.** |
+| PROD-003 | Review and correct production records with attributable history | 3–4 | Reviewer attribution, correction lineage, and before/after audit | No review/correction workflow or entered-by/approved-by fields found. **Missing.** |
+| MAINT-001 | Report breakdown against equipment and capture assignment/status | 2–4 | Requester, asset, event time, assignee, and status transition recorded | Report/list/update APIs and selected restricted-role PostgreSQL lifecycle/isolation tests exist. No complete history or browser workflow. **Partial.** |
+| MAINT-002 | Capture breakdown start/end, downtime, cause, and resolution trail | 2–4 | Mill-approved definitions, validated timeline, and correction audit | Start/end and resolution fields exist; no structured cause, downtime calculation, or full correction history. **Partial.** |
+| MAINT-003 | Schedule and track preventive/corrective maintenance tasks | 3–4 | Assignment, due dates, completion details, and overdue tracking | No maintenance task model/API/UI found. **Missing.** |
+| SHIFT-001 | Create handovers and track acknowledgement by intended recipient/shift | 2–4 | Report and acknowledgement persisted with recipient identity and time | Create/list/acknowledge endpoints and selected PostgreSQL tests exist; acknowledgement is not recipient-bound and responsibility assignment is absent. **Partial.** |
+| ACCESS-001 | Configure roles per mill and department with least privilege | 2–3 | Server-side role matrix and cross-tenant access denial | Membership-derived tenant context and selected PostgreSQL RLS paths verified; role enforcement is incomplete across operations endpoints. **Partial.** |
+| AUTH-001 | Support employee invitations, email verification, and password recovery | 2–3 | Secure token lifecycle, abuse controls, and expiry tests | None of these flows is implemented. **Missing.** |
+| SYNC-001 | Offline entries retry safely; conflicts and failed sync are visible | 2–5 | Reconnect, duplicate retry, conflict, and lost-session scenarios | Not implemented. **Deferred.** |
+| INT-001 | Use only authorized documented APIs or approved imports | 2,5 | Signed scope, provenance, mapping, reconciliation, failure handling | No connector/import pipeline exists; no real integration is authorized or claimed. **Boundary / missing implementation.** |
+| SAFE-001 | No safety-critical machinery control | All | No control commands or write paths to PLC/DCS/machinery | API description has no machine-control endpoints; no real equipment connection has been attempted. **Boundary maintained.** |
+| DATA-001 | Use synthetic demo records clearly labelled; protect customer data | 3+ | Synthetic source tagging; tenant access, retention, and export controls | Tenant isolation is partially tested; comprehensive retention/export/privacy controls remain. **Partial.** |
 
 ## Governance rule
 
-Statuses: **Proposed**, **In progress**, **Implemented (unverified)**, **Verified**, **Deferred**, **Rejected**. “Verified” requires reproducible evidence and the relevant user/domain approval. Planning documents do not count as implementation. Any production calculation requires a domain owner to approve definition, unit, source, timing, rounding, exceptions, and reconciliation before code and tests are accepted.
+Statuses are **Verified**, **Partial**, **Missing**, **Deferred**, or **Boundary**. “Verified” requires reproducible evidence at the stated scope; domain-dependent behavior also requires mill-domain approval. Planning documents do not count as implementation. Any production calculation requires approval of its definition, unit, source, timing, rounding, exceptions, and reconciliation before code and tests are accepted.

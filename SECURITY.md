@@ -17,6 +17,14 @@ Tenant operational data; employee identities and notes; supplier/farmer data if 
 | Abuse/DoS | Rate limits, bounded pagination/payloads, timeouts, monitoring, backups and restore drills. |
 | OT lateral movement/unsafe control | No inbound plant access, outbound-only authenticated gateway, read-only adapters, network segmentation, allow-listed data points; no control commands. |
 
-## Security implementation status
+## Observed implementation status — 7 December 2026
 
-This is a plan, not a security certification. Authentication, RLS, rate limiting, secure uploads, key rotation, penetration testing, external review, and backup restore have not been implemented or verified. Do not use real customer data until controls and legal terms are reviewed.
+This is not a security certification. See [`docs/feature-verification-matrix.md`](docs/feature-verification-matrix.md) for per-feature evidence and scope.
+
+- Authentication currently includes Argon2 password hashing, registration, login, `/me`, and expiring JWTs. Password recovery, email verification, invitations, MFA, rate limiting, and server-side token revocation are not implemented.
+- Tenant context is resolved from authenticated membership. PostgreSQL RLS is enabled and forced on tenant-owned tables. Selected cross-tenant API reads and writes were tested with two synthetic tenants using the restricted `millos_app` role; this is not exhaustive endpoint coverage.
+- `millos_app` is not a superuser, database/role creator, or `BYPASSRLS` role and lacks `CREATE` on `public`. Alembic now supports a distinct migration-owner URL; that credential must not be supplied to the deployed API service.
+- The reviewed paths did not demonstrate an exploitable cross-tenant access path. This result is limited to the inspected code and tests and is not an independent penetration test or certification.
+- Rate limiting, granular RBAC on every endpoint, secure file imports/exports, key rotation, external review, monitoring, and backup/restore remain unimplemented or unverified.
+
+Do not process real customer data or claim production readiness until the remaining controls, legal terms, full authorization matrix, and independent review are completed.

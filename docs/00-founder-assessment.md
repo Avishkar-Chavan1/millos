@@ -1,11 +1,13 @@
 # MillOS founder assessment — Phase 0
 
-**Status:** Initial assessment, 6 December 2026  
+**Status:** Historical initial assessment, 6 December 2026
 **Evidence standard:** Verified means supported by a cited public source or direct workspace observation. Vendor feature lists are vendor claims, not independently verified deployments. No mill interviews or customer validation have occurred.
 
-## Executive view
+> This snapshot predates the application implementation now present in the repository. Its statements about an empty workspace and no implementation are historical, not current status. See [`feature-verification-matrix.md`](feature-verification-matrix.md) for the latest implementation evidence and limitations.
 
-MillOS is starting from an empty application workspace. The user has authorized research and planning; no application implementation, customer-data access, production deployment, or spending has been authorized or performed. The near-term opportunity worth testing is a mobile-first operational layer for production reporting, breakdown/maintenance, and shift handover that can coexist with an incumbent ERP. The need, willingness to pay, incumbent integration feasibility, and usability advantage are all unvalidated hypotheses.
+## Executive view at the time of this assessment
+
+The application workspace was empty at the time of this snapshot. Research and planning were authorized; application implementation, customer-data access, production deployment, and spending had not been authorized or performed. The near-term opportunity worth testing was a mobile-first operational layer for production reporting, breakdown/maintenance, and shift handover that could coexist with an incumbent ERP. The need, willingness to pay, incumbent integration feasibility, and usability advantage were unvalidated hypotheses.
 
 Sugar ERP vendors publicly advertise broad coverage across cane procurement, weighbridge, production, farmer payments, inventory, maintenance, HR, and finance. A new product cannot assume that these systems are unusable or that a mill wants another system. The strongest initial proof must come from observing current workflows, finding an expensive and frequent operational gap, and showing that MillOS fits around the mill's actual system of record.
 
@@ -51,7 +53,7 @@ This workspace can hold specifications and research immediately. Before implemen
 
 ## Known issues and limitations
 
-- No code or MVP exists. Nothing has been implemented or tested.
+- At the time of this assessment, no code or MVP existed and nothing had been implemented or tested.
 - Industry research is desk research from public sources. It is not a substitute for interviews or site observation.
 - Competitor entries summarize public vendor marketing and do not establish delivered capabilities, customer satisfaction, pricing, or market share.
 - No customer, partner, pilot, ROI result, certification, or integration access is claimed.

@@ -144,15 +144,87 @@ def test_api_auth_and_equipment_work_under_postgres_rls(monkeypatch: pytest.Monk
             )
             assert equipment_result.status_code == 201, equipment_result.text
             assert len(client.get("/api/v1/equipment", headers=own_headers).json()) == 1
+            user_a = client.get(
+                "/api/v1/auth/me", headers={"Authorization": f"Bearer {token_a}"}
+            ).json()
+            production_result = client.post(
+                "/api/v1/production-records",
+                headers=own_headers,
+                json={
+                    "metric_key": "synthetic_output",
+                    "value": "12.5",
+                    "unit": "tonne",
+                    "shift_label": "Synthetic A shift",
+                    "event_at": "2026-12-07T10:00:00+05:30",
+                },
+            )
+            assert production_result.status_code == 201, production_result.text
+            breakdown_result = client.post(
+                "/api/v1/breakdowns",
+                headers=own_headers,
+                json={
+                    "equipment_id": equipment_result.json()["id"],
+                    "category": "synthetic test",
+                    "started_at": "2026-12-07T10:00:00+05:30",
+                },
+            )
+            assert breakdown_result.status_code == 201, breakdown_result.text
+            breakdown_id = breakdown_result.json()["id"]
+            resolved_breakdown = client.patch(
+                f"/api/v1/breakdowns/{breakdown_id}",
+                headers=own_headers,
+                json={
+                    "assigned_to": user_a["id"],
+                    "status": "resolved",
+                    "ended_at": "2026-12-07T11:00:00+05:30",
+                    "resolution_notes": "Synthetic repair completed",
+                },
+            )
+            assert resolved_breakdown.status_code == 200, resolved_breakdown.text
+            handover_result = client.post(
+                "/api/v1/shift-reports",
+                headers=own_headers,
+                json={
+                    "shift_name": "Synthetic A shift",
+                    "shift_started_at": "2026-12-07T06:00:00+05:30",
+                    "shift_ended_at": "2026-12-07T14:00:00+05:30",
+                    "summary": "Synthetic handover",
+                    "pending_actions": "Synthetic follow-up",
+                },
+            )
+            assert handover_result.status_code == 201, handover_result.text
+            handover_id = handover_result.json()["id"]
+            acknowledged = client.post(
+                f"/api/v1/shift-reports/{handover_id}/acknowledge", headers=own_headers
+            )
+            assert acknowledged.status_code == 200, acknowledged.text
+            dashboard = client.get("/api/v1/dashboard/overview", headers=own_headers)
+            assert dashboard.status_code == 200, dashboard.text
+            assert dashboard.json()["equipment_count"] == 1
+            assert dashboard.json()["open_breakdowns"] == 0
 
             foreign_headers = {"Authorization": f"Bearer {token_a}", "X-Mill-ID": tenant_b}
             assert client.get("/api/v1/equipment", headers=foreign_headers).status_code == 404
+            own_b_headers = {"Authorization": f"Bearer {token_b}", "X-Mill-ID": tenant_b}
             assert (
-                client.get(
-                    "/api/v1/equipment",
-                    headers={"Authorization": f"Bearer {token_b}", "X-Mill-ID": tenant_b},
-                ).json()
-                == []
+                client.get("/api/v1/equipment", headers=own_b_headers).json() == []
+            )
+            assert client.get("/api/v1/production-records", headers=own_b_headers).json() == []
+            assert client.get("/api/v1/breakdowns", headers=own_b_headers).json() == []
+            assert client.get("/api/v1/shift-reports", headers=own_b_headers).json() == []
+            assert (
+                client.post(
+                    f"/api/v1/shift-reports/{handover_id}/acknowledge", headers=own_b_headers
+                ).status_code
+                == 404
+            )
+            assert (
+                client.patch(
+                    f"/api/v1/breakdowns/{breakdown_id}",
+                    headers=own_b_headers,
+                    json={"status": "resolved"},
+                ).status_code
+                == 404
             )
     finally:
         app.dependency_overrides.pop(get_db, None)

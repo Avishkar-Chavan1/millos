@@ -220,7 +220,7 @@ def create_breakdown(
         equipment_id=payload.equipment_id,
         reported_by=context.user.id,
         category=payload.category.strip(),
-        started_at=payload.started_at,
+        started_at=payload.started_at.astimezone(UTC) if payload.started_at is not None else None,
         notes=payload.notes,
     )
     db.add(breakdown)
@@ -271,10 +271,26 @@ def update_breakdown(
         )
         if assigned is None:
             raise HTTPException(status_code=404, detail="Assignee not found")
-    if changes.get("status") == "resolved":
-        if changes.get("ended_at") is None and breakdown.ended_at is None:
+    ended_at = changes.get("ended_at", breakdown.ended_at)
+    if ended_at is not None:
+        if ended_at.tzinfo is None:
+            ended_at = ended_at.replace(tzinfo=UTC)
+        else:
+            ended_at = ended_at.astimezone(UTC)
+        if "ended_at" in changes:
+            changes["ended_at"] = ended_at
+        if breakdown.started_at is not None:
+            started_at = breakdown.started_at
+            if started_at.tzinfo is None:
+                started_at = started_at.replace(tzinfo=UTC)
+            else:
+                started_at = started_at.astimezone(UTC)
+            if ended_at <= started_at:
+                raise HTTPException(status_code=422, detail="ended_at must be after started_at")
+    if changes.get("status", breakdown.status) == "resolved":
+        if ended_at is None:
             raise HTTPException(status_code=422, detail="ended_at is required when resolving")
-        if changes.get("resolution_notes") is None and breakdown.resolution_notes is None:
+        if changes.get("resolution_notes", breakdown.resolution_notes) is None:
             raise HTTPException(
                 status_code=422, detail="resolution_notes are required when resolving"
             )
