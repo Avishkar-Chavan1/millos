@@ -74,3 +74,5 @@ def require_roles(*roles: str):
 OWNER_MANAGER = ("mill_owner", "factory_manager")
 ENGINEERING = (*OWNER_MANAGER, "department_manager", "chief_engineer", "engineer")
 MAINTENANCE = (*ENGINEERING, "maintenance_technician")
+PRODUCTION_ENTRY = (*ENGINEERING, "operator")
+PRODUCTION_REVIEW = (*OWNER_MANAGER, "department_manager")

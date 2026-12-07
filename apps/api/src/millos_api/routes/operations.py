@@ -10,6 +10,8 @@ from millos_api.database import get_db
 from millos_api.dependencies import (
     ENGINEERING,
     MAINTENANCE,
+    PRODUCTION_ENTRY,
+    PRODUCTION_REVIEW,
     MillContext,
     get_context,
     oauth2_scheme,
@@ -22,6 +24,7 @@ from millos_api.models import (
     Equipment,
     Membership,
     ProductionRecord,
+    ProductionRecordRevision,
     ShiftReport,
     Tenant,
 )
@@ -33,8 +36,10 @@ from millos_api.schemas import (
     DepartmentResponse,
     EquipmentCreate,
     EquipmentResponse,
+    ProductionCorrection,
     ProductionCreate,
     ProductionResponse,
+    ProductionRevisionResponse,
     ShiftReportCreate,
     ShiftReportResponse,
     TenantResponse,
@@ -56,6 +61,21 @@ def _audit(
             entity_id=entity_id,
         )
     )
+
+
+def _production_state(record: ProductionRecord) -> dict[str, object]:
+    return {
+        "metric_key": record.metric_key,
+        "value": str(record.value),
+        "unit": record.unit,
+        "shift_label": record.shift_label,
+        "event_at": record.event_at.isoformat(),
+        "department_id": str(record.department_id) if record.department_id else None,
+        "notes": record.notes,
+        "approval_status": record.approval_status,
+        "approved_by": str(record.approved_by) if record.approved_by else None,
+        "approved_at": record.approved_at.isoformat() if record.approved_at else None,
+    }
 
 
 @router.get("/tenants", response_model=list[TenantResponse])
@@ -155,7 +175,7 @@ def list_equipment(
 )
 def create_production_record(
     payload: ProductionCreate,
-    context: MillContext = Depends(get_context),
+    context: MillContext = Depends(require_roles(*PRODUCTION_ENTRY)),
     db: Session = Depends(get_db),
 ):
     if (
@@ -177,6 +197,7 @@ def create_production_record(
         shift_label=payload.shift_label.strip(),
         source="manual",
         event_at=payload.event_at,
+        entered_by=context.user.id,
         notes=payload.notes,
     )
     db.add(record)
@@ -197,6 +218,119 @@ def list_production_records(
         .where(ProductionRecord.tenant_id == context.tenant_id)
         .order_by(ProductionRecord.event_at.desc())
         .limit(limit)
+    ).all()
+
+
+@router.post(
+    "/production-records/{record_id}/approve", response_model=ProductionResponse
+)
+def approve_production_record(
+    record_id: UUID,
+    context: MillContext = Depends(require_roles(*PRODUCTION_REVIEW)),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(ProductionRecord)
+        .where(
+            ProductionRecord.id == record_id,
+            ProductionRecord.tenant_id == context.tenant_id,
+        )
+        .with_for_update()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Production record not found")
+    if record.approval_status != "submitted":
+        raise HTTPException(status_code=409, detail="Production record is not awaiting review")
+    if record.entered_by is None:
+        raise HTTPException(status_code=409, detail="Record entry attribution is unavailable")
+    if record.entered_by == context.user.id:
+        raise HTTPException(status_code=409, detail="A different member must approve this record")
+    record.approval_status = "approved"
+    record.approved_by = context.user.id
+    record.approved_at = datetime.now(UTC)
+    _audit(db, context, "production_record.approved", "production_record", record.id)
+    db.commit()
+    return record
+
+
+@router.patch("/production-records/{record_id}", response_model=ProductionResponse)
+def correct_production_record(
+    record_id: UUID,
+    payload: ProductionCorrection,
+    context: MillContext = Depends(require_roles(*PRODUCTION_REVIEW)),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(ProductionRecord)
+        .where(
+            ProductionRecord.id == record_id,
+            ProductionRecord.tenant_id == context.tenant_id,
+        )
+        .with_for_update()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Production record not found")
+    changes = payload.model_dump(exclude_unset=True)
+    reason = changes.pop("reason")
+    if (
+        "department_id" in changes
+        and changes["department_id"] is not None
+        and db.scalar(
+            select(Department.id).where(
+                Department.id == changes["department_id"],
+                Department.tenant_id == context.tenant_id,
+            )
+        )
+        is None
+    ):
+        raise HTTPException(status_code=404, detail="Department not found")
+
+    before_state = _production_state(record)
+    for key, value in changes.items():
+        setattr(record, key, value)
+    record.approval_status = "submitted"
+    record.approved_by = None
+    record.approved_at = None
+    revision = ProductionRecordRevision(
+        tenant_id=context.tenant_id,
+        record_id=record.id,
+        actor_id=context.user.id,
+        reason=reason,
+        before_state=before_state,
+        after_state=_production_state(record),
+    )
+    db.add(revision)
+    _audit(db, context, "production_record.corrected", "production_record", record.id)
+    db.commit()
+    return record
+
+
+@router.get(
+    "/production-records/{record_id}/revisions",
+    response_model=list[ProductionRevisionResponse],
+)
+def list_production_record_revisions(
+    record_id: UUID,
+    context: MillContext = Depends(get_context),
+    db: Session = Depends(get_db),
+):
+    if (
+        db.scalar(
+            select(ProductionRecord.id).where(
+                ProductionRecord.id == record_id,
+                ProductionRecord.tenant_id == context.tenant_id,
+            )
+        )
+        is None
+    ):
+        raise HTTPException(status_code=404, detail="Production record not found")
+    return db.scalars(
+        select(ProductionRecordRevision)
+        .where(
+            ProductionRecordRevision.record_id == record_id,
+            ProductionRecordRevision.tenant_id == context.tenant_id,
+        )
+        .order_by(ProductionRecordRevision.corrected_at)
     ).all()
 
 

@@ -4,6 +4,7 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -116,6 +117,7 @@ class Equipment(Base):
 class ProductionRecord(Base):
     __tablename__ = "production_records"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_production_record_tenant_id"),
         ForeignKeyConstraint(
             ["tenant_id", "department_id"],
             ["departments.tenant_id", "departments.id"],
@@ -138,7 +140,41 @@ class ProductionRecord(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
     approval_status: Mapped[str] = mapped_column(String(24), nullable=False, default="submitted")
+    entered_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_production_record_entered_by_user"), nullable=True
+    )
+    approved_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_production_record_approved_by_user"), nullable=True
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ProductionRecordRevision(Base):
+    __tablename__ = "production_record_revisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "record_id"],
+            ["production_records.tenant_id", "production_records.id"],
+            name="fk_production_revision_record_same_tenant",
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    record_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, index=True)
+    actor_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", name="fk_production_revision_actor_user"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(String(1000), nullable=False)
+    before_state: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    after_state: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
 
 
 class Breakdown(Base):

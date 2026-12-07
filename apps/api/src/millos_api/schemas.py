@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class RegisterRequest(BaseModel):
@@ -80,6 +80,21 @@ class ProductionCreate(BaseModel):
             raise ValueError("event_at must include a timezone offset")
         return value
 
+    @field_validator("value")
+    @classmethod
+    def value_must_be_finite(cls, value: Decimal) -> Decimal:
+        if not value.is_finite():
+            raise ValueError("value must be finite")
+        return value
+
+    @field_validator("metric_key", "unit", "shift_label")
+    @classmethod
+    def production_labels_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("value must not be blank")
+        return value
+
 
 class ProductionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -92,8 +107,65 @@ class ProductionResponse(BaseModel):
     event_at: datetime
     received_at: datetime
     approval_status: str
+    entered_by: UUID | None
+    approved_by: UUID | None
+    approved_at: datetime | None
     department_id: UUID | None
     notes: str | None
+
+
+class ProductionCorrection(BaseModel):
+    reason: str = Field(min_length=8, max_length=1000)
+    metric_key: str | None = Field(default=None, min_length=1, max_length=100)
+    value: Decimal | None = None
+    unit: str | None = Field(default=None, min_length=1, max_length=40)
+    shift_label: str | None = Field(default=None, min_length=1, max_length=100)
+    event_at: datetime | None = None
+    department_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def requires_correction_field(self) -> "ProductionCorrection":
+        if not self.model_fields_set.difference({"reason"}):
+            raise ValueError("At least one production field must be corrected")
+        for field in ("metric_key", "value", "unit", "shift_label", "event_at"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be cleared")
+        return self
+
+    @field_validator("reason", "metric_key", "unit", "shift_label")
+    @classmethod
+    def correction_text_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is not None:
+            value = value.strip()
+            if not value:
+                raise ValueError("value must not be blank")
+        return value
+
+    @field_validator("event_at")
+    @classmethod
+    def corrected_event_must_have_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("event_at must include a timezone offset")
+        return value
+
+    @field_validator("value")
+    @classmethod
+    def corrected_value_must_be_finite(cls, value: Decimal | None) -> Decimal | None:
+        if value is not None and not value.is_finite():
+            raise ValueError("value must be finite")
+        return value
+
+
+class ProductionRevisionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    record_id: UUID
+    actor_id: UUID
+    reason: str
+    before_state: dict[str, object]
+    after_state: dict[str, object]
+    corrected_at: datetime
 
 
 class BreakdownCreate(BaseModel):

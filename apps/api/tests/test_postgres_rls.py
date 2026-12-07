@@ -96,7 +96,7 @@ def test_api_auth_and_equipment_work_under_postgres_rls(monkeypatch: pytest.Monk
     config.get_settings.cache_clear()
     engine = create_engine(app_url, pool_pre_ping=True)
     test_sessions = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
-    emails = [f"rls-{uuid4().hex}@example.com", f"rls-{uuid4().hex}@example.com"]
+    emails = [f"rls-{uuid4().hex}@example.com" for _ in range(3)]
     tenant_ids: list[str] = []
 
     def override_get_db():
@@ -132,7 +132,28 @@ def test_api_auth_and_equipment_work_under_postgres_rls(monkeypatch: pytest.Monk
 
             token_a, tenant_a = registrations[0]
             token_b, tenant_b = registrations[1]
+            manager_token, manager_original_tenant = registrations[2]
+            manager_user = client.get(
+                "/api/v1/auth/me", headers={"Authorization": f"Bearer {manager_token}"}
+            ).json()
+            with create_engine(admin_url).begin() as admin:
+                admin.execute(
+                    text(
+                        "UPDATE tenant_memberships SET tenant_id = :tenant_id, "
+                        "role = 'factory_manager' WHERE user_id = :user_id "
+                        "AND tenant_id = :original_tenant"
+                    ),
+                    {
+                        "tenant_id": tenant_a,
+                        "user_id": manager_user["id"],
+                        "original_tenant": manager_original_tenant,
+                    },
+                )
             own_headers = {"Authorization": f"Bearer {token_a}", "X-Mill-ID": tenant_a}
+            manager_headers = {
+                "Authorization": f"Bearer {manager_token}",
+                "X-Mill-ID": tenant_a,
+            }
             equipment_result = client.post(
                 "/api/v1/equipment",
                 headers=own_headers,
@@ -159,6 +180,37 @@ def test_api_auth_and_equipment_work_under_postgres_rls(monkeypatch: pytest.Monk
                 },
             )
             assert production_result.status_code == 201, production_result.text
+            production_id = production_result.json()["id"]
+            assert production_result.json()["entered_by"] == user_a["id"]
+            assert (
+                client.post(
+                    f"/api/v1/production-records/{production_id}/approve",
+                    headers=own_headers,
+                ).status_code
+                == 409
+            )
+            approval = client.post(
+                f"/api/v1/production-records/{production_id}/approve",
+                headers=manager_headers,
+            )
+            assert approval.status_code == 200, approval.text
+            assert approval.json()["approved_by"] == manager_user["id"]
+            correction = client.patch(
+                f"/api/v1/production-records/{production_id}",
+                headers=manager_headers,
+                json={
+                    "reason": "Synthetic shift reconciliation",
+                    "value": "13.25",
+                },
+            )
+            assert correction.status_code == 200, correction.text
+            assert correction.json()["approval_status"] == "submitted"
+            revisions = client.get(
+                f"/api/v1/production-records/{production_id}/revisions",
+                headers=manager_headers,
+            )
+            assert revisions.status_code == 200, revisions.text
+            assert revisions.json()[0]["actor_id"] == manager_user["id"]
             breakdown_result = client.post(
                 "/api/v1/breakdowns",
                 headers=own_headers,
@@ -210,6 +262,20 @@ def test_api_auth_and_equipment_work_under_postgres_rls(monkeypatch: pytest.Monk
                 client.get("/api/v1/equipment", headers=own_b_headers).json() == []
             )
             assert client.get("/api/v1/production-records", headers=own_b_headers).json() == []
+            assert (
+                client.post(
+                    f"/api/v1/production-records/{production_id}/approve",
+                    headers=own_b_headers,
+                ).status_code
+                == 404
+            )
+            assert (
+                client.get(
+                    f"/api/v1/production-records/{production_id}/revisions",
+                    headers=own_b_headers,
+                ).status_code
+                == 404
+            )
             assert client.get("/api/v1/breakdowns", headers=own_b_headers).json() == []
             assert client.get("/api/v1/shift-reports", headers=own_b_headers).json() == []
             assert (

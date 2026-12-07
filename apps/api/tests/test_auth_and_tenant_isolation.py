@@ -3,14 +3,14 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from millos_api import config
 from millos_api.database import get_db
 from millos_api.main import app
-from millos_api.models import Base
+from millos_api.models import Base, Membership, User
 
 
 @pytest.fixture()
@@ -61,6 +61,25 @@ def register(client: TestClient, email: str, mill: str) -> tuple[str, UUID]:
     tenant_rows = client.get("/api/v1/tenants", headers={"Authorization": f"Bearer {token}"})
     assert tenant_rows.status_code == 200, tenant_rows.text
     return token, UUID(tenant_rows.json()[0]["id"])
+
+
+def set_membership(
+    email: str,
+    tenant_id: UUID,
+    role: str,
+) -> None:
+    db_dependency = app.dependency_overrides[get_db]()
+    db = next(db_dependency)
+    try:
+        membership = db.scalar(
+            select(Membership).join(User).where(User.email == email)
+        )
+        assert membership is not None
+        membership.tenant_id = tenant_id
+        membership.role = role
+        db.commit()
+    finally:
+        db_dependency.close()
 
 
 def test_register_login_and_password_not_stored_plaintext(client: TestClient):
@@ -189,3 +208,87 @@ def test_breakdown_resolution_end_must_follow_start(client: TestClient):
         json={"ended_at": None},
     )
     assert missing_end.status_code == 422
+
+
+def test_production_review_records_actors_and_correction_history(client: TestClient):
+    entered_token, tenant_id = register(client, "operator@example.com", "Synthetic Production Mill")
+    reviewer_token, _ = register(client, "reviewer@example.com", "Unused Synthetic Mill")
+    set_membership("reviewer@example.com", tenant_id, "factory_manager")
+    entered_user = client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {entered_token}"}
+    ).json()
+    reviewer_user = client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {reviewer_token}"}
+    ).json()
+    entered_headers = {
+        "Authorization": f"Bearer {entered_token}",
+        "X-Mill-ID": str(tenant_id),
+    }
+    reviewer_headers = {
+        "Authorization": f"Bearer {reviewer_token}",
+        "X-Mill-ID": str(tenant_id),
+    }
+    created = client.post(
+        "/api/v1/production-records",
+        headers=entered_headers,
+        json={
+            "metric_key": "output",
+            "value": "12.5",
+            "unit": "tonne",
+            "shift_label": "A shift",
+            "event_at": "2026-12-07T10:00:00+05:30",
+        },
+    )
+    assert created.status_code == 201, created.text
+    record_id = created.json()["id"]
+    assert created.json()["entered_by"] == entered_user["id"]
+    assert created.json()["approved_by"] is None
+
+    self_approval = client.post(
+        f"/api/v1/production-records/{record_id}/approve", headers=entered_headers
+    )
+    assert self_approval.status_code == 409
+
+    approval = client.post(
+        f"/api/v1/production-records/{record_id}/approve", headers=reviewer_headers
+    )
+    assert approval.status_code == 200, approval.text
+    assert approval.json()["approval_status"] == "approved"
+    assert approval.json()["approved_by"] == reviewer_user["id"]
+    assert approval.json()["approved_at"] is not None
+
+    correction = client.patch(
+        f"/api/v1/production-records/{record_id}",
+        headers=reviewer_headers,
+        json={"reason": "Reconciled against the signed shift sheet", "value": "13.25"},
+    )
+    assert correction.status_code == 200, correction.text
+    assert correction.json()["value"] == "13.25"
+    assert correction.json()["approval_status"] == "submitted"
+    assert correction.json()["entered_by"] == entered_user["id"]
+    assert correction.json()["approved_by"] is None
+
+    revisions = client.get(
+        f"/api/v1/production-records/{record_id}/revisions", headers=reviewer_headers
+    )
+    assert revisions.status_code == 200, revisions.text
+    assert revisions.json()[0]["actor_id"] == reviewer_user["id"]
+    assert revisions.json()[0]["before_state"]["value"] == "12.500000"
+    assert revisions.json()[0]["after_state"]["value"] == "13.25"
+
+
+def test_production_entry_denies_maintenance_only_role(client: TestClient):
+    token, tenant_id = register(client, "technician@example.com", "Synthetic Technician Mill")
+    set_membership("technician@example.com", tenant_id, "maintenance_technician")
+    response = client.post(
+        "/api/v1/production-records",
+        headers={"Authorization": f"Bearer {token}", "X-Mill-ID": str(tenant_id)},
+        json={
+            "metric_key": "output",
+            "value": "1",
+            "unit": "tonne",
+            "shift_label": "A shift",
+            "event_at": "2026-12-07T10:00:00+05:30",
+        },
+    )
+    assert response.status_code == 403
