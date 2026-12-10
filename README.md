@@ -80,6 +80,8 @@ uv run ruff check src tests migrations scripts
 npm run lint
 ```
 
+For the synthetic mobile browser workflow, start both local services, then run `npm run test:e2e` from `apps/web`. It uses Chrome at 390×844 and creates clearly synthetic accounts and records in the local evaluation database. It is not a PostgreSQL production test.
+
 ## Safety and data boundaries
 
 Use synthetic or non-sensitive data in local evaluation. Do not connect real mill systems or rely on calculations as official factory accounts without the mill's review and approval. Initial machine connectivity is read-only; MillOS does not control PLCs or safety-critical machinery.

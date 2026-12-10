@@ -27,6 +27,17 @@ The starting Git checkpoint for this audit was `0049e20798a24f780deb9a2e7a8e1754
 
 ## Current task queue
 
+### Follow-up requested 10 December 2026
+
+- [x] Deny requests for suspended mill tenants and test that a second mill remains accessible.
+- [x] Clarify production date/time entry; departments remain configurable from Equipment.
+- [x] Draft synthetic demo and restore/staging runbooks; add request ID, status and duration logging without bodies or tokens.
+- [ ] Complete all server-side role and department permissions with two-mill restricted-PostgreSQL tests.
+- [x] Run a local PostgreSQL `pg_dump`/`pg_restore` drill into a separate database with row-count, revision and RLS checks.
+- [ ] Stage services with TLS, monitoring and managed backup automation; rehearse recovery there.
+- [x] Complete the registration → production → breakdown → handover browser scenario at 390×844 against the local SQLite API; repeat under PostgreSQL and add role transitions before pilot readiness.
+- [ ] Add configurable shift definitions, units and required field rules after mill workflow review.
+
 - [x] Inventory implementation, migrations, tests, Docker, CI, and documentation.
 - [x] Verify local API/web health and inspect SQLite and PostgreSQL state.
 - [x] Run API, PostgreSQL, frontend, build, and browser viewport checks; record limits.

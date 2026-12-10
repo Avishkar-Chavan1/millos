@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 10 December 2026
+
+- Deny suspended mills and unrecognized membership roles at tenant-context resolution; verify with local and restricted-role PostgreSQL API tests.
+- Add request ID/status/duration JSON logs without request bodies or tokens.
+- Specify POST on login and registration forms so early native submission cannot place credentials in a URL.
+- Clarify production date/time validation and optional department guidance.
+- Add a Chrome mobile-width synthetic workflow test covering two mills, equipment, production, breakdown and handover. It passed against the local SQLite API.
+- Add a synthetic demo guide, staging configuration template, deployment runbook, and local PostgreSQL restore drill. The separate-database restore passed selected row-count, revision and forced-RLS checks; production recovery remains unverified.
+
 ## Unreleased — 7 December 2026
 
 ### Added

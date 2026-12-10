@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from millos_api.database import get_db
-from millos_api.models import Membership, User
+from millos_api.models import Membership, MillRole, Tenant, User
 from millos_api.security import decode_access_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -51,6 +51,12 @@ def get_context(
         if membership is None:
             # Do not disclose whether an inaccessible mill exists.
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mill not found")
+
+    tenant = db.scalar(select(Tenant).where(Tenant.id == membership.tenant_id))
+    if tenant is None or tenant.status != "active":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mill is unavailable")
+    if membership.role not in {role.value for role in MillRole}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permission")
 
     if db.bind is not None and db.bind.dialect.name == "postgresql":
         db.execute(

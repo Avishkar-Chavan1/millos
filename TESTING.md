@@ -5,6 +5,11 @@
 
 ## Current milestone run — 10 December 2026
 
+- Follow-up local API run returned **10 passed, 2 PostgreSQL-only skipped** while Docker was unavailable. After Docker started, the restricted-role PostgreSQL run returned **12 passed** (including suspended-mill and unknown-role tests); Ruff passed.
+- Chrome/Playwright at 390×844 passed one synthetic browser scenario: create mill A, equipment, production entry, breakdown and handover, then create mill B and confirm its production/equipment lists are empty. It used the local SQLite API, not PostgreSQL. Login/register forms now specify HTML POST to prevent a pre-hydration GET from putting form values in a URL.
+- Request logging and staging configuration were added. `scripts/verify_restore.ps1` successfully restored the local PostgreSQL development database into a separate disposable database at migration `7c270b9dd97d`; selected table row counts matched, forced RLS on equipment remained enabled, and cleanup of the disposable database was verified. This does not prove managed backup automation or production recovery.
+- Web lint, TypeScript check and production build passed after the Playwright dependency and auth-form POST change. `npm run test:e2e` requires the local API and web services running at ports 8000 and 3000 and creates synthetic records in the configured local database.
+
 - Baseline API Ruff passed; pytest returned **7 passed, 2 PostgreSQL-only skipped**. The Docker Linux engine was unavailable, so local PostgreSQL/RLS checks could not run in this session.
 - After the shift-creation permission change, Ruff passed and pytest returned **8 passed, 2 PostgreSQL-only skipped**. The new negative permission test passed.
 - Frontend lint, `npx tsc --noEmit`, and `npm run build` passed.

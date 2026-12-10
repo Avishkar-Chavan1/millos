@@ -1,6 +1,10 @@
+import json
+import logging
 from contextlib import asynccontextmanager
+from time import perf_counter
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -9,6 +13,7 @@ from millos_api.database import engine
 from millos_api.routes import auth, operations
 
 settings = get_settings()
+request_logger = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
@@ -31,6 +36,33 @@ app.add_middleware(
 )
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(operations.router, prefix="/api/v1")
+
+
+@app.middleware("http")
+async def log_request(request: Request, call_next):
+    request_id = uuid4().hex
+    started = perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        request_logger.info(
+            json.dumps(
+                {
+                    "event": "http_request",
+                    "request_id": request_id,
+                    "method": request.method,
+                    "route": request.scope.get("route").path
+                    if request.scope.get("route") is not None
+                    else "unmatched",
+                    "status_code": status_code,
+                    "duration_ms": round((perf_counter() - started) * 1000, 1),
+                }
+            )
+        )
 
 
 @app.get("/health/live", tags=["health"])

@@ -5,7 +5,7 @@
 | Feature | Status | Evidence / limit |
 |---|---|---|
 | Auth and tenant selection | Partial | Signup/login, JWT, membership resolution exist; email lifecycle, recovery and rate limiting absent. |
-| PostgreSQL tenant isolation | Tested paths pass | Restricted app role and forced RLS; two-tenant API tests cover selected routes only. |
+| PostgreSQL tenant isolation | Tested paths pass | Restricted app role and forced RLS; 12 local API tests passed with PostgreSQL available, including two-tenant paths. Coverage remains selective. |
 | Server role policy | Partial | Selected write routes enforce roles; shift creation now denies maintenance-only role (local negative test passed); no complete endpoint/department matrix. |
 | Equipment register | Tested API scope | Create/list and same-tenant department association; editing and richer asset fields absent. |
 | Production entry/review/correction | Tested API scope, UI unverified | Actor/reviewer and revision history; no full browser-to-PostgreSQL completion or mill-approved metric catalog. |
@@ -15,9 +15,9 @@
 | Dashboard | Partial | Real stored counts/freshness; filters, quality rules and reports absent. |
 | Offline and imports/exports | Missing | No queue, idempotent ingestion or export authorization. |
 | Industrial gateway | Missing | Placeholder only; no simulator. |
-| Responsive web | Partially tested | Recorded route/viewport smoke; no full E2E, physical device or accessibility audit. |
+| Responsive web | Partially tested | Chrome/Playwright 390×844 synthetic create/list flow passed on local SQLite; no physical device, accessibility audit or PostgreSQL browser E2E. |
 | CI | Tested | Prior GitHub Actions API/web jobs passed; no browser/restore/security jobs. |
-| Staging, backups, monitoring | Missing | Local Compose and health endpoints only. |
+| Staging, backups, monitoring | Partial | Local Compose restore drill passed selected row-count/revision/forced-RLS checks; request JSON logging and staging template exist. No deployed staging, managed backups or monitoring. |
 | Customer validation/commercial operations | Requires mill validation / missing | No interviews, customer, measured ROI, contract or subscription service. |
 
 Classification is intentionally narrower than product completion. See [MASTER_PRODUCT_AUDIT.md](MASTER_PRODUCT_AUDIT.md) and [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md).

@@ -8,6 +8,7 @@
 - Server membership resolution and selected role checks.
 - PostgreSQL restricted runtime role with forced tenant RLS; selected two-tenant negative tests.
 - Tenant-aware foreign keys on selected operational records; audit actions and production revisions.
+- Active-tenant and recognized-role checks now deny suspended mills and unknown role strings; local and restricted-role PostgreSQL tests cover both. HTML auth forms use POST before hydration so passwords are not placed in query strings.
 
 ## Release blockers
 

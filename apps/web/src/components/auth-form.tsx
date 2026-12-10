@@ -30,7 +30,7 @@ export function LoginForm() {
     router.refresh();
   }
   return <AuthFrame title="Welcome back" subtitle="Sign in to your mill workspace.">
-    <form className="auth-form" onSubmit={form.handleSubmit(submit)} noValidate>
+    <form className="auth-form" method="post" onSubmit={form.handleSubmit(submit)} noValidate>
       <Field label="Work email" type="email" autoComplete="email" error={form.formState.errors.email?.message} {...form.register("email")} />
       <Field label="Password" type="password" autoComplete="current-password" error={form.formState.errors.password?.message} {...form.register("password")} />
       {serverError && <div className="form-error" role="alert">{serverError}</div>}
@@ -56,7 +56,7 @@ export function RegisterForm() {
     router.refresh();
   }
   return <AuthFrame title="Create an evaluation workspace" subtitle="Use synthetic or non-sensitive information while MillOS is in early access.">
-    <form className="auth-form" onSubmit={form.handleSubmit(submit)} noValidate>
+    <form className="auth-form" method="post" onSubmit={form.handleSubmit(submit)} noValidate>
       <Field label="Your name" autoComplete="name" error={form.formState.errors.displayName?.message} {...form.register("displayName")} />
       <Field label="Mill or organization" autoComplete="organization" error={form.formState.errors.tenantName?.message} {...form.register("tenantName")} />
       <Field label="Work email" type="email" autoComplete="email" error={form.formState.errors.email?.message} {...form.register("email")} />

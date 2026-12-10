@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from millos_api import config
 from millos_api.database import get_db
 from millos_api.main import app
-from millos_api.models import Base, Membership, User
+from millos_api.models import Base, Membership, Tenant, User
 
 
 @pytest.fixture()
@@ -129,6 +129,40 @@ def test_tenant_context_prevents_cross_mill_access(client: TestClient):
     headers = {"Authorization": f"Bearer {owner_a}", "X-Mill-ID": str(mill_b)}
     response = client.get("/api/v1/equipment", headers=headers)
     assert response.status_code == 404
+
+
+def test_suspended_mill_denies_operations_without_affecting_another_mill(client: TestClient):
+    token_a, mill_a = register(client, "suspended-a@example.com", "Synthetic Mill A")
+    token_b, _mill_b = register(client, "suspended-b@example.com", "Synthetic Mill B")
+    db_dependency = app.dependency_overrides[get_db]()
+    db = next(db_dependency)
+    try:
+        tenant = db.get(Tenant, mill_a)
+        assert tenant is not None
+        tenant.status = "suspended"
+        db.commit()
+    finally:
+        db_dependency.close()
+
+    assert client.get(
+        "/api/v1/equipment", headers={"Authorization": f"Bearer {token_a}"}
+    ).status_code == 403
+    assert client.get(
+        "/api/v1/equipment", headers={"Authorization": f"Bearer {token_b}"}
+    ).status_code == 200
+
+
+def test_unknown_role_cannot_use_membership_only_routes(client: TestClient):
+    token, tenant_id = register(client, "unknown-role@example.com", "Synthetic Role Mill")
+    set_membership("unknown-role@example.com", tenant_id, "unrecognized_role")
+    headers = {"Authorization": f"Bearer {token}", "X-Mill-ID": str(tenant_id)}
+    assert client.get("/api/v1/equipment", headers=headers).status_code == 403
+    assert client.post("/api/v1/breakdowns", headers=headers, json={}).status_code == 403
+    acknowledgement = client.post(
+        "/api/v1/shift-reports/00000000-0000-0000-0000-000000000000/acknowledge",
+        headers=headers,
+    )
+    assert acknowledgement.status_code == 403
 
 
 def test_equipment_and_production_records_are_tenant_scoped(client: TestClient):
