@@ -29,6 +29,8 @@ The starting Git checkpoint for this audit was `0049e20798a24f780deb9a2e7a8e1754
 
 ### Follow-up requested 10 December 2026
 
+- [x] Add audited equipment archive and production void actions with required reasons, role/tenant checks and local browser coverage. Records remain visible as archived/voided.
+
 - [x] Deny requests for suspended mill tenants and test that a second mill remains accessible.
 - [x] Clarify production date/time entry; departments remain configurable from Equipment.
 - [x] Draft synthetic demo and restore/staging runbooks; add request ID, status and duration logging without bodies or tokens.

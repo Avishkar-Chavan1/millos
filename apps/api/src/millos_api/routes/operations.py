@@ -34,6 +34,7 @@ from millos_api.schemas import (
     BreakdownUpdate,
     DepartmentCreate,
     DepartmentResponse,
+    DispositionReason,
     EquipmentCreate,
     EquipmentResponse,
     ProductionCorrection,
@@ -75,6 +76,9 @@ def _production_state(record: ProductionRecord) -> dict[str, object]:
         "approval_status": record.approval_status,
         "approved_by": str(record.approved_by) if record.approved_by else None,
         "approved_at": record.approved_at.isoformat() if record.approved_at else None,
+        "voided_at": record.voided_at.isoformat() if record.voided_at else None,
+        "voided_by": str(record.voided_by) if record.voided_by else None,
+        "void_reason": record.void_reason,
     }
 
 
@@ -168,6 +172,40 @@ def list_equipment(
         .order_by(Equipment.tag)
         .limit(limit)
     ).all()
+
+
+@router.post("/equipment/{equipment_id}/archive", response_model=EquipmentResponse)
+def archive_equipment(
+    equipment_id: UUID,
+    payload: DispositionReason,
+    context: MillContext = Depends(require_roles(*ENGINEERING)),
+    db: Session = Depends(get_db),
+):
+    item = db.scalar(
+        select(Equipment)
+        .where(Equipment.id == equipment_id, Equipment.tenant_id == context.tenant_id)
+        .with_for_update()
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="Equipment not found")
+    if item.status == "archived":
+        raise HTTPException(status_code=409, detail="Equipment is already archived")
+    has_open_breakdown = db.scalar(
+        select(Breakdown.id).where(
+            Breakdown.tenant_id == context.tenant_id,
+            Breakdown.equipment_id == item.id,
+            Breakdown.status != "resolved",
+        )
+    )
+    if has_open_breakdown is not None:
+        raise HTTPException(status_code=409, detail="Resolve open breakdowns before archiving")
+    item.status = "archived"
+    item.archived_at = datetime.now(UTC)
+    item.archived_by = context.user.id
+    item.archive_reason = payload.reason
+    _audit(db, context, "equipment.archived", "equipment", item.id)
+    db.commit()
+    return item
 
 
 @router.post(
@@ -270,6 +308,8 @@ def correct_production_record(
     )
     if record is None:
         raise HTTPException(status_code=404, detail="Production record not found")
+    if record.approval_status == "voided":
+        raise HTTPException(status_code=409, detail="Voided records cannot be corrected")
     changes = payload.model_dump(exclude_unset=True)
     reason = changes.pop("reason")
     if (
@@ -301,6 +341,42 @@ def correct_production_record(
     )
     db.add(revision)
     _audit(db, context, "production_record.corrected", "production_record", record.id)
+    db.commit()
+    return record
+
+
+@router.post("/production-records/{record_id}/void", response_model=ProductionResponse)
+def void_production_record(
+    record_id: UUID,
+    payload: DispositionReason,
+    context: MillContext = Depends(require_roles(*PRODUCTION_REVIEW)),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(
+        select(ProductionRecord)
+        .where(ProductionRecord.id == record_id, ProductionRecord.tenant_id == context.tenant_id)
+        .with_for_update()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Production record not found")
+    if record.approval_status == "voided":
+        raise HTTPException(status_code=409, detail="Production record is already voided")
+    before_state = _production_state(record)
+    record.approval_status = "voided"
+    record.voided_at = datetime.now(UTC)
+    record.voided_by = context.user.id
+    record.void_reason = payload.reason
+    db.add(
+        ProductionRecordRevision(
+            tenant_id=context.tenant_id,
+            record_id=record.id,
+            actor_id=context.user.id,
+            reason=payload.reason,
+            before_state=before_state,
+            after_state=_production_state(record),
+        )
+    )
+    _audit(db, context, "production_record.voided", "production_record", record.id)
     db.commit()
     return record
 
@@ -343,7 +419,9 @@ def create_breakdown(
     if (
         db.scalar(
             select(Equipment.id).where(
-                Equipment.id == payload.equipment_id, Equipment.tenant_id == context.tenant_id
+                Equipment.id == payload.equipment_id,
+                Equipment.tenant_id == context.tenant_id,
+                Equipment.status != "archived",
             )
         )
         is None
@@ -504,7 +582,7 @@ def dashboard_overview(context: MillContext = Depends(get_context), db: Session 
         db.scalar(
             select(func.count())
             .select_from(Equipment)
-            .where(Equipment.tenant_id == context.tenant_id)
+            .where(Equipment.tenant_id == context.tenant_id, Equipment.status != "archived")
         )
         or 0
     )
@@ -518,7 +596,8 @@ def dashboard_overview(context: MillContext = Depends(get_context), db: Session 
     )
     latest_production = db.scalar(
         select(func.max(ProductionRecord.received_at)).where(
-            ProductionRecord.tenant_id == context.tenant_id
+            ProductionRecord.tenant_id == context.tenant_id,
+            ProductionRecord.approval_status != "voided",
         )
     )
     latest_shift = db.scalar(

@@ -109,6 +109,9 @@ class Equipment(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     category: Mapped[str] = mapped_column(String(80), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="operational")
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    archive_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
@@ -140,6 +143,9 @@ class ProductionRecord(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
     approval_status: Mapped[str] = mapped_column(String(24), nullable=False, default="submitted")
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    void_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     entered_by: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", name="fk_production_record_entered_by_user"), nullable=True
     )

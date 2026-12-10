@@ -5,6 +5,9 @@
 
 ## Current milestone run — 10 December 2026
 
+- Equipment archive/production void: Alembic upgraded the local SQLite and PostgreSQL development databases to `a64b8f0e12aa`. Ruff passed; **13 API tests passed** with restricted-role PostgreSQL URLs, including cross-mill archive/void denial, required reason, open-breakdown guard, preserved production revision, role denial, and overview exclusion.
+- Web lint, TypeScript and production build passed. Chrome/Playwright at 390×844 passed **2 scenarios** against the local SQLite API: the existing two-mill operations flow and the new manager archive/void flow. The first UI rerun timed out while saving production; a later rerun with a longer wait passed both. Browser-to-PostgreSQL coverage remains outstanding.
+
 - Follow-up local API run returned **10 passed, 2 PostgreSQL-only skipped** while Docker was unavailable. After Docker started, the restricted-role PostgreSQL run returned **12 passed** (including suspended-mill and unknown-role tests); Ruff passed.
 - Chrome/Playwright at 390×844 passed one synthetic browser scenario: create mill A, equipment, production entry, breakdown and handover, then create mill B and confirm its production/equipment lists are empty. It used the local SQLite API, not PostgreSQL. Login/register forms now specify HTML POST to prevent a pre-hydration GET from putting form values in a URL.
 - Request logging and staging configuration were added. `scripts/verify_restore.ps1` successfully restored the local PostgreSQL development database into a separate disposable database at migration `7c270b9dd97d`; selected table row counts matched, forced RLS on equipment remained enabled, and cleanup of the disposable database was verified. This does not prove managed backup automation or production recovery.

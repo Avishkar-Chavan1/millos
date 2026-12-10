@@ -62,6 +62,21 @@ class EquipmentResponse(BaseModel):
     category: str
     status: str
     department_id: UUID | None
+    archived_at: datetime | None
+    archived_by: UUID | None
+    archive_reason: str | None
+
+
+class DispositionReason(BaseModel):
+    reason: str = Field(min_length=8, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def reason_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 8:
+            raise ValueError("reason must contain at least 8 characters")
+        return value
 
 
 class ProductionCreate(BaseModel):
@@ -107,6 +122,9 @@ class ProductionResponse(BaseModel):
     event_at: datetime
     received_at: datetime
     approval_status: str
+    voided_at: datetime | None
+    voided_by: UUID | None
+    void_reason: str | None
     entered_by: UUID | None
     entered_by_name: str | None
     approved_by: UUID | None

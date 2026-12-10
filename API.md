@@ -14,13 +14,15 @@ This document describes the tracked evaluation API, not the complete target cont
 | GET | `/api/v1/tenants` | List the authenticated user's tenant memberships | Authenticated; membership-derived and tenant-scoped. |
 | GET/POST | `/api/v1/departments` | List/create departments | Tenant-scoped; create is role-restricted. |
 | GET/POST | `/api/v1/equipment` | List/register equipment | Tenant-scoped; create is role-restricted. |
+| POST | `/api/v1/equipment/{equipment_id}/archive` | Archive equipment with a required reason | Engineering roles only; rejects open breakdowns; preserves history and attribution. |
 | GET/POST | `/api/v1/production-records` | List/create manual production records | Tenant-scoped; creation is limited to production-entry roles. New records include entrant attribution and start as submitted. |
 | POST | `/api/v1/production-records/{record_id}/approve` | Approve a submitted production record | Tenant-scoped; limited to mill owners, factory managers, and department managers; self-approval is rejected. |
 | PATCH | `/api/v1/production-records/{record_id}` | Correct a production record with a required reason | Tenant-scoped; reviewer roles only; resets approval and records before/after state plus actor. |
+| POST | `/api/v1/production-records/{record_id}/void` | Void an incorrect entry with a required reason | Reviewer roles only; preserves record and revision history; cannot correct or approve afterward. |
 | GET | `/api/v1/production-records/{record_id}/revisions` | List a record's correction history | Tenant-scoped; includes correction actor, reason, and before/after state. |
 | GET/POST | `/api/v1/breakdowns` | List/report breakdowns | Tenant-scoped; reporting is not role-restricted. |
 | PATCH | `/api/v1/breakdowns/{breakdown_id}` | Assign/update/resolve a breakdown | Tenant-scoped; update is role-restricted. |
-| GET/POST | `/api/v1/shift-reports` | List/create shift handovers | Tenant-scoped; create is not role-restricted. |
+| GET/POST | `/api/v1/shift-reports` | List/create shift handovers | Tenant-scoped; create is restricted to production-entry roles. |
 | POST | `/api/v1/shift-reports/{report_id}/acknowledge` | Acknowledge a handover | Tenant-scoped; acknowledgement is not limited to an intended recipient. |
 | GET | `/api/v1/dashboard/overview` | Database-derived overview counts/freshness | Authenticated tenant context; no operational filters. |
 
@@ -35,4 +37,4 @@ These are the routes currently registered in `apps/api/src/millos_api/routes/` a
 
 ## Error behavior and limitations
 
-The API currently uses FastAPI/Pydantic response and validation behavior. A project-wide stable error envelope, request ID, bounded pagination, rate limiting, and endpoint-wide permission matrix are not implemented. Do not rely on the planned response shapes in older design materials as the current contract.
+The API currently uses FastAPI/Pydantic response and validation behavior. Request IDs are returned in response headers and request metadata is logged. A project-wide stable error envelope, rate limiting, and endpoint-wide permission matrix are not implemented. Do not rely on planned response shapes in older design materials as the current contract.

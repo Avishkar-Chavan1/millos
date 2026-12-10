@@ -292,6 +292,32 @@ def test_api_auth_and_equipment_work_under_postgres_rls(monkeypatch: pytest.Monk
                 ).status_code
                 == 404
             )
+            assert client.post(
+                f"/api/v1/equipment/{equipment_result.json()['id']}/archive",
+                headers=own_b_headers,
+                json={"reason": "Foreign synthetic archive"},
+            ).status_code == 404
+            assert client.post(
+                f"/api/v1/production-records/{production_id}/void",
+                headers=own_b_headers,
+                json={"reason": "Foreign synthetic void"},
+            ).status_code == 404
+            archived = client.post(
+                f"/api/v1/equipment/{equipment_result.json()['id']}/archive",
+                headers=own_headers,
+                json={"reason": "Synthetic asset retired"},
+            )
+            assert archived.status_code == 200, archived.text
+            voided = client.post(
+                f"/api/v1/production-records/{production_id}/void",
+                headers=manager_headers,
+                json={"reason": "Synthetic record invalid"},
+            )
+            assert voided.status_code == 200, voided.text
+            assert voided.json()["approval_status"] == "voided"
+            after_disposition = client.get("/api/v1/dashboard/overview", headers=own_headers)
+            assert after_disposition.json()["equipment_count"] == 0
+            assert after_disposition.json()["latest_production_received_at"] is None
     finally:
         app.dependency_overrides.pop(get_db, None)
         config.get_settings.cache_clear()

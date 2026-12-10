@@ -23,6 +23,13 @@
 | SAFE-001 | No safety-critical machinery control | All | No control commands or write paths to PLC/DCS/machinery | API description has no machine-control endpoints; no real equipment connection has been attempted. **Boundary maintained.** |
 | DATA-001 | Use synthetic demo records clearly labelled; protect customer data | 3+ | Synthetic source tagging; tenant access, retention, and export controls | Tenant isolation is partially tested; comprehensive retention/export/privacy controls remain. **Partial.** |
 
+## Added disposition requirements — 10 December 2026
+
+| Req ID | Requirement | Verification evidence / status |
+|---|---|---|
+| PROD-VOID-001 | Void incorrect production without deleting history; require reason, actor, time and before/after revision; block later approval/correction | Local SQLite and restricted-role PostgreSQL API tests plus mobile Chrome flow passed. Mill policy approval pending. **Verified locally.** |
+| EQUIP-ARCH-001 | Archive equipment with reason/actor/time; retain history, block when breakdowns remain open, and prevent new breakdowns | Local SQLite and restricted-role PostgreSQL API tests plus mobile Chrome flow passed. Mill policy approval pending. **Verified locally.** |
+
 ## Governance rule
 
 Statuses are **Verified**, **Partial**, **Missing**, **Deferred**, or **Boundary**. “Verified” requires reproducible evidence at the stated scope; domain-dependent behavior also requires mill-domain approval. Planning documents do not count as implementation. Any production calculation requires approval of its definition, unit, source, timing, rounding, exceptions, and reconciliation before code and tests are accepted.

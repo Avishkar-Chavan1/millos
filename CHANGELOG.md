@@ -2,6 +2,9 @@
 
 ## Unreleased — 10 December 2026
 
+- Add equipment archive and production void actions with required reasons, actor/time attribution, tenant-scoped audit entries and production revision history. Preserve records; block archiving with open breakdowns and exclude archived/voided rows from overview counts/freshness.
+- Add manager-facing archive/void controls with confirmation forms and hide archived assets from new breakdown selection.
+
 - Deny suspended mills and unrecognized membership roles at tenant-context resolution; verify with local and restricted-role PostgreSQL API tests.
 - Add request ID/status/duration JSON logs without request bodies or tokens.
 - Specify POST on login and registration forms so early native submission cannot place credentials in a URL.

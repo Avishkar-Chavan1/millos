@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Fragment, forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Fragment, forwardRef, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -61,7 +61,7 @@ export function OperationsModule({ kind }: { kind: ModuleKind }) {
       <section className="content-panel module-form-panel"><div className="panel-heading"><div><h2>{kind === "equipment" ? "Register equipment" : kind === "production" ? "New production record" : kind === "breakdowns" ? "Report a breakdown" : "Create shift handover"}</h2><p>Fields are validated by the API before saving.</p></div></div>
         {kind === "equipment" && <><DepartmentForm departments={departments} onSubmit={(name) => submit("departments", { name })} saving={mutation.isPending} /><EquipmentForm departments={departments} onSubmit={(body) => submit("equipment", body)} saving={mutation.isPending} /></>}
         {kind === "production" && <ProductionForm departments={departments} onSubmit={(body) => submit("production-records", body)} saving={mutation.isPending} />}
-        {kind === "breakdowns" && <BreakdownForm equipment={equipment} onSubmit={(body) => submit("breakdowns", body)} saving={mutation.isPending} />}
+        {kind === "breakdowns" && <BreakdownForm equipment={equipment.filter((item) => item.status !== "archived")} onSubmit={(body) => submit("breakdowns", body)} saving={mutation.isPending} />}
         {kind === "handovers" && <HandoverForm onSubmit={(body) => submit("shift-reports", body)} saving={mutation.isPending} />}
         {message && <div className={`form-feedback ${mutation.isError ? "is-error" : "is-success"}`} role="status">{mutation.isError ? <RefreshCw size={14} /> : <Check size={14} />}{message}</div>}
       </section>
@@ -69,7 +69,7 @@ export function OperationsModule({ kind }: { kind: ModuleKind }) {
         {recordsQuery.isLoading && <p className="table-state">Loading records…</p>}
         {recordsQuery.isError && <p className="table-state error-text">{(recordsQuery.error as Error).message}</p>}
         {!recordsQuery.isLoading && !recordsQuery.isError && records.length === 0 && <div className="table-state empty-state">{title.empty}</div>}
-        {!recordsQuery.isLoading && !recordsQuery.isError && records.length > 0 && <RecordTable kind={kind} records={records} equipment={equipment} role={role} onAcknowledge={(id) => mutation.mutate({ path: `shift-reports/${id}/acknowledge` })} onApprove={(id) => mutation.mutate({ path: `production-records/${id}/approve` })} onCorrect={(id, body) => mutation.mutateAsync({ path: `production-records/${id}`, body, method: "PATCH" })} acknowledging={mutation.isPending} />}
+        {!recordsQuery.isLoading && !recordsQuery.isError && records.length > 0 && <RecordTable kind={kind} records={records} equipment={equipment} role={role} onAcknowledge={(id) => mutation.mutate({ path: `shift-reports/${id}/acknowledge` })} onApprove={(id) => mutation.mutate({ path: `production-records/${id}/approve` })} onCorrect={(id, body) => mutation.mutateAsync({ path: `production-records/${id}`, body, method: "PATCH" })} onArchive={(id, reason) => mutation.mutateAsync({ path: `equipment/${id}/archive`, body: { reason } })} onVoid={(id, reason) => mutation.mutateAsync({ path: `production-records/${id}/void`, body: { reason } })} acknowledging={mutation.isPending} />}
         {kind === "breakdowns" && equipment.length === 0 && equipmentQuery.isFetched && <p className="table-hint">Register equipment first so breakdowns can reference a mill asset.</p>}
       </section>
     </div>
@@ -137,7 +137,7 @@ const SelectField = forwardRef<HTMLSelectElement, SelectProps>(function SelectFi
   return <div className="field-wrap"><label htmlFor={fieldId}>{label}</label><select id={fieldId} ref={ref} aria-invalid={Boolean(error)} aria-describedby={error ? `${fieldId}-error` : undefined} {...props}>{children}</select>{error && <span className="field-error" id={`${fieldId}-error`}>{error}</span>}</div>;
 });
 
-function RecordTable({ kind, records, equipment, role, onAcknowledge, onApprove, onCorrect, acknowledging }: {
+function RecordTable({ kind, records, equipment, role, onAcknowledge, onApprove, onCorrect, onArchive, onVoid, acknowledging }: {
   kind: ModuleKind;
   records: RecordItem[];
   equipment: Equipment[];
@@ -145,25 +145,54 @@ function RecordTable({ kind, records, equipment, role, onAcknowledge, onApprove,
   onAcknowledge: (id: string) => void;
   onApprove: (id: string) => void;
   onCorrect: (id: string, body: unknown) => Promise<unknown>;
+  onArchive: (id: string, reason: string) => Promise<unknown>;
+  onVoid: (id: string, reason: string) => Promise<unknown>;
   acknowledging: boolean;
 }) {
   const [correctingId, setCorrectingId] = useState<string | null>(null);
+  const [dispositionId, setDispositionId] = useState<string | null>(null);
   const equipmentById = new Map(equipment.map((item) => [item.id, item.tag]));
   const date = (value: unknown) => typeof value === "string" ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value)) : "—";
   const canReviewProduction = ["mill_owner", "factory_manager", "department_manager"].includes(role ?? "");
-  return <div className="records-table-wrap"><table className="records-table"><thead><tr>{kind === "equipment" ? <><th>Asset</th><th>Category</th><th>Department</th><th>Status</th></> : kind === "production" ? <><th>Metric</th><th>Value</th><th>Source</th><th>Event time</th><th>Review</th></> : kind === "breakdowns" ? <><th>Equipment</th><th>Category</th><th>Status</th><th>Reported</th></> : <><th>Shift</th><th>Summary</th><th>Submitted</th><th>Acknowledgement</th><th /></>}</tr></thead><tbody>{records.map((record) => <Fragment key={String(record.id)}><tr>
-    {kind === "equipment" && <><td><b>{String(record.tag)}</b><small>{String(record.name)}</small></td><td>{String(record.category)}</td><td>{String(record.department_id ?? "Unassigned")}</td><td><span className="status-pill">{String(record.status)}</span></td></>}
+  const canManageEquipment = ["mill_owner", "factory_manager", "department_manager", "chief_engineer", "engineer"].includes(role ?? "");
+  return <div className="records-table-wrap"><table className="records-table"><thead><tr>{kind === "equipment" ? <><th>Asset</th><th>Category</th><th>Department</th><th>Status</th><th>Action</th></> : kind === "production" ? <><th>Metric</th><th>Value</th><th>Source</th><th>Event time</th><th>Review</th></> : kind === "breakdowns" ? <><th>Equipment</th><th>Category</th><th>Status</th><th>Reported</th></> : <><th>Shift</th><th>Summary</th><th>Submitted</th><th>Acknowledgement</th><th /></>}</tr></thead><tbody>{records.map((record) => <Fragment key={String(record.id)}><tr>
+    {kind === "equipment" && <><td><b>{String(record.tag)}</b><small>{String(record.name)}</small></td><td>{String(record.category)}</td><td>{String(record.department_id ?? "Unassigned")}</td><td><span className="status-pill">{String(record.status)}</span>{record.status === "archived" && <small>{String(record.archive_reason ?? "Reason unavailable")}</small>}</td><td>{canManageEquipment && record.status !== "archived" && <button className="table-action" disabled={acknowledging} onClick={() => setDispositionId(String(record.id))}>Archive</button>}</td></>}
     {kind === "production" && <><td><b>{String(record.metric_key)}</b><small>{String(record.approval_status)} · Shift {String(record.shift_label ?? "unassigned")}</small></td><td>{String(record.value)} {String(record.unit)}</td><td><span className="source-pill">{String(record.source)}</span></td><td>{date(record.event_at)}</td><td className="production-review-cell">
       <small>Entered by {String(record.entered_by_name ?? "Unknown")}</small>
-      {record.approval_status === "approved" ? <small>Approved by {String(record.approved_by_name ?? "Unknown")}</small> : <small>Awaiting approval</small>}
-      {canReviewProduction && <div className="table-actions">
-        {record.approval_status !== "approved" && <button className="table-action" disabled={acknowledging} onClick={() => onApprove(String(record.id))}>Approve</button>}
+      {record.approval_status === "approved" ? <small>Approved by {String(record.approved_by_name ?? "Unknown")}</small> : record.approval_status === "voided" ? <small>Voided: {String(record.void_reason ?? "Reason unavailable")}</small> : <small>Awaiting approval</small>}
+      {canReviewProduction && record.approval_status !== "voided" && <div className="table-actions">
+        {record.approval_status === "submitted" && <button className="table-action" disabled={acknowledging} onClick={() => onApprove(String(record.id))}>Approve</button>}
         <button className="table-action" disabled={acknowledging} onClick={() => setCorrectingId(correctingId === String(record.id) ? null : String(record.id))}>{correctingId === String(record.id) ? "Cancel" : "Correct"}</button>
+        <button className="table-action" disabled={acknowledging} onClick={() => setDispositionId(String(record.id))}>Void</button>
       </div>}
     </td></>}
     {kind === "breakdowns" && <><td><b>{equipmentById.get(String(record.equipment_id)) ?? "Mill equipment"}</b></td><td>{String(record.category)}</td><td><span className={`status-pill ${record.status === "resolved" ? "status-done" : "status-open"}`}>{String(record.status)}</span></td><td>{date(record.reported_at)}</td></>}
     {kind === "handovers" && <><td><b>{String(record.shift_name)}</b><small>{date(record.shift_started_at)} – {date(record.shift_ended_at)}</small></td><td className="summary-cell">{String(record.summary)}</td><td>{date(record.submitted_at)}</td><td>{record.acknowledged_at ? <span className="status-pill status-done">Acknowledged</span> : <span className="status-pill status-open">Pending</span>}</td><td>{!record.acknowledged_at && <button className="table-action" disabled={acknowledging} onClick={() => onAcknowledge(String(record.id))}>Acknowledge</button>}</td></>}
-  </tr>{kind === "production" && correctingId === String(record.id) && <tr><td colSpan={5}><ProductionCorrectionForm record={record} saving={acknowledging} onSubmit={(body) => onCorrect(String(record.id), body)} onCancel={() => setCorrectingId(null)} /></td></tr>}</Fragment>)}</tbody></table></div>;
+  </tr>{kind === "production" && correctingId === String(record.id) && <tr><td colSpan={5}><ProductionCorrectionForm record={record} saving={acknowledging} onSubmit={(body) => onCorrect(String(record.id), body)} onCancel={() => setCorrectingId(null)} /></td></tr>}{(kind === "equipment" || kind === "production") && dispositionId === String(record.id) && <tr><td colSpan={5}><DispositionForm action={kind === "equipment" ? "Archive" : "Void"} saving={acknowledging} onSubmit={(reason) => kind === "equipment" ? onArchive(String(record.id), reason) : onVoid(String(record.id), reason)} onCancel={() => setDispositionId(null)} /></td></tr>}</Fragment>)}</tbody></table></div>;
+}
+
+function DispositionForm({ action, saving, onSubmit, onCancel }: {
+  action: "Archive" | "Void";
+  saving: boolean;
+  onSubmit: (reason: string) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = reason.trim();
+    if (trimmed.length < 8) { setError("Enter a reason of at least 8 characters."); return; }
+    try { await onSubmit(trimmed); onCancel(); } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The action could not be completed.");
+    }
+  };
+  return <form className="operation-form production-correction-form" onSubmit={submit}>
+    <h3>{action} this {action === "Archive" ? "equipment" : "production record"}?</h3>
+    <p className="form-note">The record remains in history. This action requires a reason and is audited.</p>
+    <TextField id="disposition-reason" label={`${action} reason`} value={reason} onChange={(event) => setReason(event.target.value)} error={error} />
+    <div className="table-actions"><button className="button button-green" type="submit" disabled={saving}>Confirm {action.toLowerCase()}</button><button className="table-action" type="button" onClick={onCancel}>Cancel</button></div>
+  </form>;
 }
 
 function ProductionCorrectionForm({ record, saving, onSubmit, onCancel }: {

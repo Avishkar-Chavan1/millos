@@ -195,6 +195,126 @@ def test_equipment_and_production_records_are_tenant_scoped(client: TestClient):
     assert client.get("/api/v1/production-records", headers=headers_b).json() == []
 
 
+def test_archive_and_void_preserve_history_and_reject_foreign_mill(client: TestClient):
+    token_a, mill_a = register(client, "dispose-a@example.com", "Synthetic Mill A")
+    token_b, _mill_b = register(client, "dispose-b@example.com", "Synthetic Mill B")
+    headers_a = {"Authorization": f"Bearer {token_a}", "X-Mill-ID": str(mill_a)}
+    headers_b = {"Authorization": f"Bearer {token_b}"}
+    equipment = client.post(
+        "/api/v1/equipment",
+        headers=headers_a,
+        json={"tag": "SYN-ARCHIVE-01", "name": "Synthetic pump", "category": "pump"},
+    )
+    record = client.post(
+        "/api/v1/production-records",
+        headers=headers_a,
+        json={
+            "metric_key": "synthetic_output",
+            "value": "12.5",
+            "unit": "tonne",
+            "shift_label": "Synthetic A shift",
+            "event_at": "2026-12-10T10:00:00+05:30",
+        },
+    )
+    assert equipment.status_code == 201, equipment.text
+    assert record.status_code == 201, record.text
+    equipment_id, record_id = equipment.json()["id"], record.json()["id"]
+    assert client.post(
+        f"/api/v1/equipment/{equipment_id}/archive",
+        headers=headers_b,
+        json={"reason": "Synthetic cleanup"},
+    ).status_code == 404
+    assert client.post(
+        f"/api/v1/production-records/{record_id}/void",
+        headers=headers_b,
+        json={"reason": "Synthetic cleanup"},
+    ).status_code == 404
+    assert client.post(
+        f"/api/v1/equipment/{equipment_id}/archive", headers=headers_a, json={"reason": " "}
+    ).status_code == 422
+
+    set_membership("dispose-a@example.com", mill_a, "operator")
+    assert client.post(
+        f"/api/v1/equipment/{equipment_id}/archive",
+        headers=headers_a,
+        json={"reason": "Synthetic cleanup"},
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/production-records/{record_id}/void",
+        headers=headers_a,
+        json={"reason": "Synthetic cleanup"},
+    ).status_code == 403
+    set_membership("dispose-a@example.com", mill_a, "mill_owner")
+
+    breakdown = client.post(
+        "/api/v1/breakdowns",
+        headers=headers_a,
+        json={
+            "equipment_id": equipment_id,
+            "category": "Synthetic fault",
+            "started_at": "2026-12-10T10:00:00+05:30",
+        },
+    )
+    assert breakdown.status_code == 201
+    assert client.post(
+        f"/api/v1/equipment/{equipment_id}/archive",
+        headers=headers_a,
+        json={"reason": "Synthetic asset retired"},
+    ).status_code == 409
+    resolved = client.patch(
+        f"/api/v1/breakdowns/{breakdown.json()['id']}",
+        headers=headers_a,
+        json={
+            "status": "resolved",
+            "ended_at": "2026-12-10T11:00:00+05:30",
+            "resolution_notes": "Synthetic repair completed",
+        },
+    )
+    assert resolved.status_code == 200
+
+    archived = client.post(
+        f"/api/v1/equipment/{equipment_id}/archive",
+        headers=headers_a,
+        json={"reason": "Synthetic asset retired"},
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["status"] == "archived"
+    assert archived.json()["archived_by"] is not None
+    assert archived.json()["archive_reason"] == "Synthetic asset retired"
+    assert client.get("/api/v1/equipment", headers=headers_a).json()[0]["status"] == "archived"
+    assert client.post(
+        "/api/v1/breakdowns",
+        headers=headers_a,
+        json={"equipment_id": equipment_id, "category": "Synthetic fault"},
+    ).status_code == 404
+
+    voided = client.post(
+        f"/api/v1/production-records/{record_id}/void",
+        headers=headers_a,
+        json={"reason": "Synthetic entry made in error"},
+    )
+    assert voided.status_code == 200, voided.text
+    assert voided.json()["approval_status"] == "voided"
+    assert voided.json()["voided_by"] is not None
+    assert voided.json()["void_reason"] == "Synthetic entry made in error"
+    assert client.get("/api/v1/production-records", headers=headers_a).json()[0][
+        "approval_status"
+    ] == "voided"
+    revisions = client.get(
+        f"/api/v1/production-records/{record_id}/revisions", headers=headers_a
+    )
+    assert revisions.status_code == 200
+    assert revisions.json()[0]["after_state"]["approval_status"] == "voided"
+    assert client.patch(
+        f"/api/v1/production-records/{record_id}",
+        headers=headers_a,
+        json={"reason": "Synthetic correction", "value": "13"},
+    ).status_code == 409
+    overview = client.get("/api/v1/dashboard/overview", headers=headers_a).json()
+    assert overview["equipment_count"] == 0
+    assert overview["latest_production_received_at"] is None
+
+
 def test_breakdown_resolution_end_must_follow_start(client: TestClient):
     token, _ = register(client, "breakdown@example.com", "Synthetic Breakdown Mill")
     headers = {"Authorization": f"Bearer {token}"}
