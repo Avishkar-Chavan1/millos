@@ -295,3 +295,21 @@ def test_production_entry_denies_maintenance_only_role(client: TestClient):
         },
     )
     assert response.status_code == 403
+
+
+def test_shift_report_creation_denies_maintenance_only_role(client: TestClient):
+    token, tenant_id = register(
+        client, "handover-technician@example.com", "Synthetic Handover Mill"
+    )
+    set_membership("handover-technician@example.com", tenant_id, "maintenance_technician")
+    response = client.post(
+        "/api/v1/shift-reports",
+        headers={"Authorization": f"Bearer {token}", "X-Mill-ID": str(tenant_id)},
+        json={
+            "shift_label": "A shift",
+            "shift_started_at": "2026-12-07T08:00:00+05:30",
+            "shift_ended_at": "2026-12-07T16:00:00+05:30",
+            "summary": "Synthetic report",
+        },
+    )
+    assert response.status_code == 403

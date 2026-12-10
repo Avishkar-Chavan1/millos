@@ -3,6 +3,13 @@
 **Last verified:** 7 December 2026
 **Scope:** local development environment only. The feature matrix records the evidence and gaps per workflow.
 
+## Current milestone run — 10 December 2026
+
+- Baseline API Ruff passed; pytest returned **7 passed, 2 PostgreSQL-only skipped**. The Docker Linux engine was unavailable, so local PostgreSQL/RLS checks could not run in this session.
+- After the shift-creation permission change, Ruff passed and pytest returned **8 passed, 2 PostgreSQL-only skipped**. The new negative permission test passed.
+- Frontend lint, `npx tsc --noEmit`, and `npm run build` passed.
+- Historical CI/PostgreSQL results below were recorded on 7 December and are not represented as fresh checks.
+
 API commands below run from `apps/api`; web commands run from `apps/web`.
 
 ## Current run record

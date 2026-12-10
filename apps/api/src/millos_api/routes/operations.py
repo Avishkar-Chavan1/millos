@@ -441,7 +441,7 @@ def update_breakdown(
 )
 def create_shift_report(
     payload: ShiftReportCreate,
-    context: MillContext = Depends(get_context),
+    context: MillContext = Depends(require_roles(*PRODUCTION_ENTRY)),
     db: Session = Depends(get_db),
 ):
     if payload.shift_started_at.tzinfo is None or payload.shift_ended_at.tzinfo is None:
