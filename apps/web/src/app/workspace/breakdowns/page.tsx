@@ -1,3 +1,9 @@
 import { OperationsModule } from "@/components/operations-module";
 
-export default function BreakdownsPage() { return <OperationsModule kind="breakdowns" />; }
+export const instant = false;
+
+export default async function BreakdownsPage({ searchParams }: {
+  searchParams: Promise<{ record?: string }>;
+}) {
+  return <OperationsModule kind="breakdowns" recordId={(await searchParams).record} />;
+}

@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Integer,
     Numeric,
     String,
     Text,
@@ -39,6 +40,33 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     timezone: Mapped[str] = mapped_column(String(80), nullable=False, default="Asia/Kolkata")
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+
+class ProcessTarget(Base):
+    __tablename__ = "process_targets"
+    __table_args__ = (UniqueConstraint("tenant_id", "mode", "metric_key"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    mode: Mapped[str] = mapped_column(String(24))
+    metric_key: Mapped[str] = mapped_column(String(100))
+    low: Mapped[float] = mapped_column(Numeric(18, 6))
+    high: Mapped[float] = mapped_column(Numeric(18, 6))
+
+
+class ReplaySession(Base):
+    __tablename__ = "replay_sessions"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    dataset_hash: Mapped[str] = mapped_column(String(64))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    settings: Mapped[dict] = mapped_column(JSON)
+    receipts: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
@@ -224,6 +252,13 @@ class Breakdown(Base):
 
 class ShiftReport(Base):
     __tablename__ = "shift_reports"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "related_breakdown_id"],
+            ["breakdowns.tenant_id", "breakdowns.id"],
+            name="fk_shift_report_breakdown_same_tenant",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(
@@ -235,6 +270,7 @@ class ShiftReport(Base):
     shift_ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     pending_actions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    related_breakdown_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

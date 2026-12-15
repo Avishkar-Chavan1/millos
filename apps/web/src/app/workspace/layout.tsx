@@ -27,5 +27,5 @@ export default async function WorkspaceLayout({ children }: Readonly<{ children:
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error) throw error;
   }
-  return <QueryProvider><AppShell millName={millName} role={role}>{children}</AppShell></QueryProvider>;
+  return <QueryProvider key={millId}><AppShell millName={millName} role={role}>{children}</AppShell></QueryProvider>;
 }

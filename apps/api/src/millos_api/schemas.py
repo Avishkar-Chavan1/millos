@@ -1,8 +1,24 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
+
+
+class TimestampResponse(BaseModel):
+    @field_serializer("*")
+    def timestamp_with_offset(self, value):
+        if isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
 
 
 class RegisterRequest(BaseModel):
@@ -54,7 +70,7 @@ class EquipmentCreate(BaseModel):
     department_id: UUID | None = None
 
 
-class EquipmentResponse(BaseModel):
+class EquipmentResponse(TimestampResponse):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     tag: str
@@ -111,7 +127,7 @@ class ProductionCreate(BaseModel):
         return value
 
 
-class ProductionResponse(BaseModel):
+class ProductionResponse(TimestampResponse):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     metric_key: str
@@ -177,7 +193,7 @@ class ProductionCorrection(BaseModel):
         return value
 
 
-class ProductionRevisionResponse(BaseModel):
+class ProductionRevisionResponse(TimestampResponse):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     record_id: UUID
@@ -216,7 +232,7 @@ class BreakdownUpdate(BaseModel):
         return value
 
 
-class BreakdownResponse(BaseModel):
+class BreakdownResponse(TimestampResponse):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     equipment_id: UUID
@@ -237,9 +253,10 @@ class ShiftReportCreate(BaseModel):
     shift_ended_at: datetime
     summary: str = Field(min_length=1, max_length=8000)
     pending_actions: str = Field(default="", max_length=8000)
+    related_breakdown_id: UUID | None = None
 
 
-class ShiftReportResponse(BaseModel):
+class ShiftReportResponse(TimestampResponse):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     author_id: UUID
@@ -248,5 +265,6 @@ class ShiftReportResponse(BaseModel):
     shift_ended_at: datetime
     summary: str
     pending_actions: str
+    related_breakdown_id: UUID | None
     submitted_at: datetime
     acknowledged_at: datetime | None

@@ -6,12 +6,24 @@
 
 ## What it includes
 
-- An operations dashboard for recorded mill activity.
+- A Plant Overview with production, extraction, steam, power and loss indicators.
+- An interactive cane-to-sugar flow and seven department monitoring pages.
+- Historical charts, tenant-specific targets, process alerts, mass/energy balances and CSV reports.
+- A clearly labelled simulation workspace with 30 days of hourly synthetic data.
+- A separate historical replay lab using attributed, openly licensed biomass batch data.
+- A separate operations dashboard for recorded mill activity.
 - Manual production reporting and equipment registers.
 - Breakdown tracking and shift handovers.
 - Account and mill-workspace setup for local evaluation.
 
 The initial workflows are designed for human-entered operational records. MillOS does not send control commands to machinery.
+
+See [Process monitoring](docs/process-monitoring.md) for metric definitions, data-mode boundaries,
+calculation assumptions and the required database migration. After signing in, choose **Simulation**
+to explore the demonstration plant; **Plant Overview** shows only recorded process readings.
+
+Choose **Historical replay** to step through real public batch observations and test delivery
+failures. See [Historical replay](docs/historical-replay.md) for provenance, units and limitations.
 
 ## Project structure
 

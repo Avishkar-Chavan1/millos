@@ -32,13 +32,18 @@ function millTime(value: string) {
   return `${value}:00+05:30`;
 }
 
-export function OperationsModule({ kind }: { kind: ModuleKind }) {
+export function OperationsModule({ kind, recordId }: { kind: ModuleKind; recordId?: string }) {
   const queryClient = useQueryClient();
   const role = useMillRole();
   const [message, setMessage] = useState("");
-  const recordsQuery = useQuery<RecordItem[]>({ queryKey: [config[kind].endpoint], queryFn: () => api(config[kind].endpoint) });
+  const endpoint = config[kind].endpoint;
+  const recordsQuery = useQuery<RecordItem[]>({
+    queryKey: recordId ? [endpoint, recordId] : [endpoint],
+    queryFn: () => api(endpoint + (recordId ? "?record_id=" + encodeURIComponent(recordId) : "")),
+  });
   const departmentsQuery = useQuery<Department[]>({ queryKey: ["departments"], queryFn: () => api("departments"), enabled: kind === "equipment" || kind === "production" });
   const equipmentQuery = useQuery<Equipment[]>({ queryKey: ["equipment"], queryFn: () => api("equipment"), enabled: kind === "breakdowns" });
+  const breakdownsQuery = useQuery<RecordItem[]>({ queryKey: ["breakdowns"], queryFn: () => api("breakdowns"), enabled: kind === "handovers" });
   const mutation = useMutation({
     mutationFn: ({ path, body, method = "POST" }: { path: string; body?: unknown; method?: string }) =>
       api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) }),
@@ -46,6 +51,8 @@ export function OperationsModule({ kind }: { kind: ModuleKind }) {
       setMessage("Saved. The record is now visible in this mill workspace.");
       await queryClient.invalidateQueries({ queryKey: [config[kind].endpoint] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      await queryClient.invalidateQueries({ queryKey: ["daily-view"] });
+      if (kind === "handovers") await queryClient.invalidateQueries({ queryKey: ["daily-shifts"] });
     },
     onError: (error: Error) => setMessage(error.message),
   });
@@ -62,7 +69,7 @@ export function OperationsModule({ kind }: { kind: ModuleKind }) {
         {kind === "equipment" && <><DepartmentForm departments={departments} onSubmit={(name) => submit("departments", { name })} saving={mutation.isPending} /><EquipmentForm departments={departments} onSubmit={(body) => submit("equipment", body)} saving={mutation.isPending} /></>}
         {kind === "production" && <ProductionForm departments={departments} onSubmit={(body) => submit("production-records", body)} saving={mutation.isPending} />}
         {kind === "breakdowns" && <BreakdownForm equipment={equipment.filter((item) => item.status !== "archived")} onSubmit={(body) => submit("breakdowns", body)} saving={mutation.isPending} />}
-        {kind === "handovers" && <HandoverForm onSubmit={(body) => submit("shift-reports", body)} saving={mutation.isPending} />}
+        {kind === "handovers" && <HandoverForm breakdowns={breakdownsQuery.data ?? []} onSubmit={(body) => submit("shift-reports", body)} saving={mutation.isPending} />}
         {message && <div className={`form-feedback ${mutation.isError ? "is-error" : "is-success"}`} role="status">{mutation.isError ? <RefreshCw size={14} /> : <Check size={14} />}{message}</div>}
       </section>
       <section className="content-panel module-list-panel"><div className="panel-heading"><div><h2>Recent records</h2><p>{records.length} {records.length === 1 ? "record" : "records"} in this mill</p></div><span className="record-source">SOURCE ATTRIBUTED</span></div>
@@ -115,12 +122,13 @@ function BreakdownForm({ equipment, onSubmit, saving }: { equipment: Equipment[]
   </form>;
 }
 
-function HandoverForm({ onSubmit, saving }: { onSubmit: (body: unknown) => void; saving: boolean }) {
-  const schema = z.object({ shift_name: z.string().trim().min(1).max(100), shift_started_at: z.string().min(1), shift_ended_at: z.string().min(1), summary: z.string().trim().min(1).max(8000), pending_actions: z.string().max(8000) });
-  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { shift_name: "", shift_started_at: "", shift_ended_at: "", summary: "", pending_actions: "" } });
-  return <form className="operation-form" onSubmit={form.handleSubmit((values) => onSubmit({ shift_name: values.shift_name, shift_started_at: millTime(values.shift_started_at), shift_ended_at: millTime(values.shift_ended_at), summary: values.summary, pending_actions: values.pending_actions }))}>
+function HandoverForm({ breakdowns, onSubmit, saving }: { breakdowns: RecordItem[]; onSubmit: (body: unknown) => void; saving: boolean }) {
+  const schema = z.object({ shift_name: z.string().trim().min(1).max(100), shift_started_at: z.string().min(1), shift_ended_at: z.string().min(1), summary: z.string().trim().min(1).max(8000), pending_actions: z.string().max(8000), related_breakdown_id: z.string() });
+  const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { shift_name: "", shift_started_at: "", shift_ended_at: "", summary: "", pending_actions: "", related_breakdown_id: "" } });
+  return <form className="operation-form" onSubmit={form.handleSubmit((values) => onSubmit({ shift_name: values.shift_name, shift_started_at: millTime(values.shift_started_at), shift_ended_at: millTime(values.shift_ended_at), summary: values.summary, pending_actions: values.pending_actions, related_breakdown_id: values.related_breakdown_id || null }))}>
     <div className="form-grid"><TextField label="Shift name" placeholder="e.g. A shift" error={form.formState.errors.shift_name?.message} {...form.register("shift_name")} /><TextField label="Shift started · IST" type="datetime-local" error={form.formState.errors.shift_started_at?.message} {...form.register("shift_started_at")} /><TextField label="Shift ended · IST" type="datetime-local" error={form.formState.errors.shift_ended_at?.message} {...form.register("shift_ended_at")} /><TextField label="Shift summary" placeholder="Key events and context" error={form.formState.errors.summary?.message} {...form.register("summary")} /><TextField label="Pending actions" placeholder="Owner and next step, if known" {...form.register("pending_actions")} /></div>
-    <p className="form-note">Enter both dates for shifts that cross midnight. The end time must follow the start time.</p>
+    <SelectField label="Related breakdown (optional)" {...form.register("related_breakdown_id")}><option value="">No linked breakdown</option>{breakdowns.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.category)} · {String(item.status)}</option>)}</SelectField>
+    <p className="form-note">Enter both dates for shifts that cross midnight. The end time must follow the start time. Select a breakdown only when the pending action specifically concerns it.</p>
     <button className="button button-green form-submit" type="submit" disabled={saving}>{saving ? "Saving…" : "Submit handover"}<ArrowRight size={15} /></button>
   </form>;
 }
@@ -155,7 +163,7 @@ function RecordTable({ kind, records, equipment, role, onAcknowledge, onApprove,
   const date = (value: unknown) => typeof value === "string" ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(value)) : "—";
   const canReviewProduction = ["mill_owner", "factory_manager", "department_manager"].includes(role ?? "");
   const canManageEquipment = ["mill_owner", "factory_manager", "department_manager", "chief_engineer", "engineer"].includes(role ?? "");
-  return <div className="records-table-wrap"><table className="records-table"><thead><tr>{kind === "equipment" ? <><th>Asset</th><th>Category</th><th>Department</th><th>Status</th><th>Action</th></> : kind === "production" ? <><th>Metric</th><th>Value</th><th>Source</th><th>Event time</th><th>Review</th></> : kind === "breakdowns" ? <><th>Equipment</th><th>Category</th><th>Status</th><th>Reported</th></> : <><th>Shift</th><th>Summary</th><th>Submitted</th><th>Acknowledgement</th><th /></>}</tr></thead><tbody>{records.map((record) => <Fragment key={String(record.id)}><tr>
+  return <div className="records-table-wrap"><table className="records-table"><thead><tr>{kind === "equipment" ? <><th>Asset</th><th>Category</th><th>Department</th><th>Status</th><th>Action</th></> : kind === "production" ? <><th>Metric</th><th>Value</th><th>Source</th><th>Event time</th><th>Review</th></> : kind === "breakdowns" ? <><th>Equipment</th><th>Category</th><th>Status</th><th>Reported</th></> : <><th>Shift</th><th>Summary</th><th>Submitted</th><th>Acknowledgement</th><th /></>}</tr></thead><tbody>{records.map((record) => <Fragment key={String(record.id)}><tr id={`record-${String(record.id)}`}>
     {kind === "equipment" && <><td><b>{String(record.tag)}</b><small>{String(record.name)}</small></td><td>{String(record.category)}</td><td>{String(record.department_id ?? "Unassigned")}</td><td><span className="status-pill">{String(record.status)}</span>{record.status === "archived" && <small>{String(record.archive_reason ?? "Reason unavailable")}</small>}</td><td>{canManageEquipment && record.status !== "archived" && <button className="table-action" disabled={acknowledging} onClick={() => setDispositionId(String(record.id))}>Archive</button>}</td></>}
     {kind === "production" && <><td><b>{String(record.metric_key)}</b><small>{String(record.approval_status)} · Shift {String(record.shift_label ?? "unassigned")}</small></td><td>{String(record.value)} {String(record.unit)}</td><td><span className="source-pill">{String(record.source)}</span></td><td>{date(record.event_at)}</td><td className="production-review-cell">
       <small>Entered by {String(record.entered_by_name ?? "Unknown")}</small>

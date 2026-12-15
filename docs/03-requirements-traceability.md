@@ -30,6 +30,20 @@
 | PROD-VOID-001 | Void incorrect production without deleting history; require reason, actor, time and before/after revision; block later approval/correction | Local SQLite and restricted-role PostgreSQL API tests plus mobile Chrome flow passed. Mill policy approval pending. **Verified locally.** |
 | EQUIP-ARCH-001 | Archive equipment with reason/actor/time; retain history, block when breakdowns remain open, and prevent new breakdowns | Local SQLite and restricted-role PostgreSQL API tests plus mobile Chrome flow passed. Mill policy approval pending. **Verified locally.** |
 
+## Daily view requirements added 12 December 2026
+
+| Req ID | Requirement | Test |
+|---|---|---|
+| DAILY-001 | Date/shift selection, seven stages, saved reading and reload | synthetic mobile workflow keeps two mills separate |
+| DAILY-002 | Missing/zero cane makes recovery unavailable, same-window ratio | test_daily_shift_readings_and_downtime |
+| DAILY-003 | Overnight window, clipped overlapping downtime counted once | test_daily_shift_readings_and_downtime |
+| DAILY-004 | Explicit equipment/breakdown/handover links and unlinked state | test_daily_shift_readings_and_downtime and synthetic mobile workflow |
+| DAILY-005 | Tenant-scoped reads/writes and production entry permissions | test_daily_shift_readings_and_downtime |
+| DAILY-006 | Responsive mobile view, stage selection and follow-up inspection | synthetic mobile workflow keeps two mills separate |
+| DAILY-007 | Synthetic local demo saved through authorized API calls | scripts/demo_daily.py manually executed against a separate SQLite database |
+
+See daily-mill-view.md for commands, metric definitions, decisions and limits. Domain acceptance remains pending.
+
 ## Governance rule
 
 Statuses are **Verified**, **Partial**, **Missing**, **Deferred**, or **Boundary**. “Verified” requires reproducible evidence at the stated scope; domain-dependent behavior also requires mill-domain approval. Planning documents do not count as implementation. Any production calculation requires approval of its definition, unit, source, timing, rounding, exceptions, and reconciliation before code and tests are accepted.

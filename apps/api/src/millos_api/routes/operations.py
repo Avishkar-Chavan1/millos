@@ -164,11 +164,13 @@ def create_equipment(
 def list_equipment(
     context: MillContext = Depends(get_context),
     db: Session = Depends(get_db),
+    record_id: UUID | None = None,
     limit: int = Query(default=100, ge=1, le=500),
 ):
     return db.scalars(
         select(Equipment)
         .where(Equipment.tenant_id == context.tenant_id)
+        .where(Equipment.id == record_id if record_id else True)
         .order_by(Equipment.tag)
         .limit(limit)
     ).all()
@@ -234,7 +236,7 @@ def create_production_record(
         unit=payload.unit.strip(),
         shift_label=payload.shift_label.strip(),
         source="manual",
-        event_at=payload.event_at,
+        event_at=payload.event_at.astimezone(UTC),
         entered_by=context.user.id,
         notes=payload.notes,
     )
@@ -326,6 +328,8 @@ def correct_production_record(
         raise HTTPException(status_code=404, detail="Department not found")
 
     before_state = _production_state(record)
+    if changes.get("event_at") is not None:
+        changes["event_at"] = changes["event_at"].astimezone(UTC)
     for key, value in changes.items():
         setattr(record, key, value)
     record.approval_status = "submitted"
@@ -446,11 +450,13 @@ def create_breakdown(
 def list_breakdowns(
     context: MillContext = Depends(get_context),
     db: Session = Depends(get_db),
+    record_id: UUID | None = None,
     limit: int = Query(default=100, ge=1, le=500),
 ):
     return db.scalars(
         select(Breakdown)
         .where(Breakdown.tenant_id == context.tenant_id)
+        .where(Breakdown.id == record_id if record_id else True)
         .order_by(Breakdown.reported_at.desc())
         .limit(limit)
     ).all()
@@ -528,10 +534,19 @@ def create_shift_report(
         )
     if payload.shift_ended_at <= payload.shift_started_at:
         raise HTTPException(status_code=422, detail="Shift end must follow shift start")
+    if payload.related_breakdown_id is not None and db.scalar(
+        select(Breakdown.id).where(
+            Breakdown.id == payload.related_breakdown_id,
+            Breakdown.tenant_id == context.tenant_id,
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="Breakdown not found")
     report = ShiftReport(
         tenant_id=context.tenant_id,
         author_id=context.user.id,
-        **payload.model_dump(),
+        **payload.model_dump(exclude={"shift_started_at", "shift_ended_at"}),
+        shift_started_at=payload.shift_started_at.astimezone(UTC),
+        shift_ended_at=payload.shift_ended_at.astimezone(UTC),
     )
     db.add(report)
     db.flush()
@@ -544,11 +559,13 @@ def create_shift_report(
 def list_shift_reports(
     context: MillContext = Depends(get_context),
     db: Session = Depends(get_db),
+    record_id: UUID | None = None,
     limit: int = Query(default=100, ge=1, le=500),
 ):
     return db.scalars(
         select(ShiftReport)
         .where(ShiftReport.tenant_id == context.tenant_id)
+        .where(ShiftReport.id == record_id if record_id else True)
         .order_by(ShiftReport.submitted_at.desc())
         .limit(limit)
     ).all()

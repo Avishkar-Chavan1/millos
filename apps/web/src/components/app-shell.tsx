@@ -12,11 +12,24 @@ export function useMillRole() {
 }
 
 const nav = [
-  { href: "/workspace", label: "Overview", icon: Gauge },
+  { href: "/workspace", label: "Plant Overview", icon: Gauge },
+  { href: "/workspace/process/simulation", label: "Simulation", icon: Activity },
+  { href: "/workspace/replay", label: "Historical replay", icon: Activity },
+  { href: "/workspace/process/milling", label: "Milling", icon: Gauge },
+  { href: "/workspace/process/clarification", label: "Clarification", icon: Gauge },
+  { href: "/workspace/process/evaporation", label: "Evaporation", icon: Gauge },
+  { href: "/workspace/process/crystallization", label: "Crystallization", icon: Gauge },
+  { href: "/workspace/process/boilers", label: "Boilers", icon: Gauge },
+  { href: "/workspace/process/power", label: "Power", icon: Gauge },
+  { href: "/workspace/process/water", label: "Water", icon: Gauge },
+  { href: "/workspace/operations", label: "Operations overview", icon: Boxes },
+  { href: "/workspace/daily", label: "Daily Mill View", icon: Activity },
   { href: "/workspace/production", label: "Production", icon: Activity },
   { href: "/workspace/equipment", label: "Equipment", icon: Boxes },
   { href: "/workspace/breakdowns", label: "Breakdowns", icon: Wrench },
   { href: "/workspace/handovers", label: "Shift handovers", icon: ClipboardCheck },
+  { href: "/workspace/process/reports", label: "Reports", icon: ClipboardCheck },
+  { href: "/workspace/process/configuration", label: "Configuration", icon: Wrench },
 ];
 
 export function AppShell({ children, millName, role }: { children: ReactNode; millName?: string; role?: string }) {
@@ -35,7 +48,8 @@ export function AppShell({ children, millName, role }: { children: ReactNode; mi
       <Link className="mill-switcher" href="/select-mill" aria-label="Switch mill"><span className="mill-avatar">{millName?.slice(0, 1).toUpperCase() ?? "M"}</span><span className="mill-switcher-copy"><b>{millName ?? "Select a mill"}</b><small>Operations</small></span><span className="switch-chevron">⌄</span></Link>
       <nav className="app-nav" aria-label="Workspace navigation">{nav.map(({ href, label, icon: Icon }) => {
         const active = href === "/workspace" ? pathname === href : pathname.startsWith(href);
-        return <Link key={href} className={`app-nav-link ${active ? "active" : ""}`} href={href} onClick={() => setMenuOpen(false)}><Icon size={17} strokeWidth={1.8} /><span>{label}</span></Link>;
+        const group = href === "/workspace" ? "PROCESS MONITORING" : href === "/workspace/operations" ? "OPERATIONS" : href === "/workspace/process/reports" ? "REPORTS & CONFIGURATION" : null;
+        return <div key={href}>{group && <div className="nav-group-label">{group}</div>}<Link className={`app-nav-link ${active ? "active" : ""}`} href={href} onClick={() => setMenuOpen(false)}><Icon size={17} strokeWidth={1.8} /><span>{label}</span></Link></div>;
       })}</nav>
       <div className="sidebar-bottom"><div className="environment-note"><span className="env-indicator" /> Evaluation environment <span>·</span> No live telemetry</div><button className="signout-button" onClick={signOut}><LogOut size={16} /> Sign out</button></div>
     </aside>

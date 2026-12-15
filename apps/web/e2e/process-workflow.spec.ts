@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+
+test("process simulation, targets, departments and reports stay separate from records", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill("Process Tester");
+  await page.getByLabel("Mill or organization").fill("Synthetic Process Mill");
+  await page.getByLabel("Work email").fill(`process-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("Synthetic-Demo-Password-32!");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page.getByRole("heading", { name: "Plant Overview", exact: true })).toBeVisible();
+  await expect(page.getByText("Your process workspace is ready").filter({ visible: true })).toBeVisible();
+  await page.getByRole("link", { name: "Open simulation" }).click();
+  await expect(page.getByText("SIMULATION · SYNTHETIC DATA", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/720 samples/)).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: "test-results/process-desktop.png", fullPage: true, animations: "disabled" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/process-mobile.png", fullPage: true, animations: "disabled" });
+  await page.getByRole("button", { name: "Mixed juice" }).click();
+  await expect(page.getByRole("button", { name: "Close stream" })).toBeVisible();
+  await page.getByRole("button", { name: "Close stream" }).click();
+  await page.getByLabel("History period").filter({ visible: true }).selectOption("7");
+  await expect(page.getByText(/168 samples/)).toBeVisible();
+  await page.getByRole("link", { name: "Configure targets" }).click();
+  await page.getByLabel("Cane throughput lower target").filter({ visible: true }).fill("1");
+  await page.getByLabel("Cane throughput upper target").filter({ visible: true }).fill("2");
+  await page.getByRole("button", { name: "Save target", exact: true }).first().click();
+  await expect(page.getByText("Target saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Cane throughput upper target").filter({ visible: true })).toHaveValue("2");
+  for (const stage of ["milling", "clarification", "evaporation", "crystallization", "boilers", "power", "water"]) {
+    const departmentLink = page.getByRole("navigation", { name: "Process departments" }).getByRole("link", { name: stage, exact: true });
+    await departmentLink.scrollIntoViewIfNeeded();
+    await departmentLink.click();
+    await expect(page).toHaveURL(new RegExp(`/process/${stage}\\?mode=simulation$`));
+    await expect(page.getByRole("navigation", { name: "Process departments" }).getByRole("link", { name: stage, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("SIMULATION · SYNTHETIC DATA", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Historical performance" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  }
+  await page.getByRole("link", { name: "View reports" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download simulation CSV" }).click();
+  expect((await download).suggestedFilename()).toBe("millos-simulation-30-days.csv");
+  await page.getByRole("link", { name: "Return to recorded data" }).click();
+  await expect(page.getByText("Your process workspace is ready").filter({ visible: true })).toBeVisible();
+  await page.goto("/workspace/process/configuration");
+  await expect(page.getByLabel("Cane throughput upper target").filter({ visible: true })).toHaveValue("280");
+  await page.goto("/workspace/operations");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});

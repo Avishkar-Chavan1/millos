@@ -82,6 +82,69 @@ def set_membership(
         db_dependency.close()
 
 
+def test_daily_shift_readings_and_downtime(client: TestClient):
+    token, shift_mill = register(client, "shift@example.com", "Synthetic Shift Mill")
+    other, _ = register(client, "other@example.com", "Synthetic Other Mill")
+    headers = {"Authorization": f"Bearer {token}"}
+    outside = {"Authorization": f"Bearer {other}"}
+
+    def save(path, data, method="POST"):
+        response = client.request(method, f"/api/v1/{path}", headers=headers, json=data)
+        assert response.is_success, response.text
+        return response.json()
+
+    asset = save("equipment", {"tag": "S1", "name": "Synthetic carrier", "category": "mill"})
+    for start, end in [("21:30", "22:30"), ("22:10", "22:40")]:
+        event = save("breakdowns", {
+            "equipment_id": asset["id"], "category": "Pause",
+            "started_at": f"2026-12-10T{start}:00+05:30",
+        })
+        save(f"breakdowns/{event['id']}", {"ended_at": f"2026-12-10T{end}:00+05:30"}, "PATCH")
+    handover = {
+        "shift_started_at": "2026-12-10T22:00:00+05:30",
+        "shift_ended_at": "2026-12-11T06:00:00+05:30",
+        "shift_name": "Night", "summary": "Synthetic shift", "pending_actions": "Check carrier",
+        "related_breakdown_id": event["id"],
+    }
+    shift = save("shift-reports", handover)
+    url = f"/api/v1/daily/view?shift_id={shift['id']}"
+
+    def view():
+        response = client.get(url, headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert all(stage["value"] is None for stage in view()["stages"])
+    assert view()["reported_recovery_percent"] is None
+    assert view()["recorded_downtime_minutes"] == 40
+    first, second = view()["breakdowns"]
+    assert first["handover_action"] is None
+    assert second["handover_action"] == "Check carrier"
+    assert second["equipment_id"] == asset["id"]
+    reading = {"shift_id": shift["id"], "metric_key": "cane_crushed_t", "value": 0,
+               "event_at": "2026-12-11T01:30"}
+    save("daily/readings", reading)
+    save("daily/readings", {**reading, "metric_key": "finished_sugar_t", "value": 10})
+    assert float(view()["cane_crushed_t"]) == 0
+    assert view()["reported_recovery_percent"] is None
+    save("production-records", {"metric_key": "cane_crushed_t", "unit": "t", "value": 80,
+         "shift_label": "Night", "event_at": "2026-12-11T02:30:00+05:30"})
+    assert float(view()["reported_recovery_percent"]) == 12.5
+    assert view()["warnings"]
+    path = "/api/v1/daily/shifts?day=2026-12-10"
+    assert client.get(path, headers=headers).json()["shifts"][0]["id"] == shift["id"]
+    assert client.get(path, headers=outside).json()["shifts"] == []
+    assert client.get(url, headers=outside).status_code == 404
+    assert client.post("/api/v1/daily/readings", headers=outside, json=reading).status_code == 404
+    assert client.post("/api/v1/shift-reports", headers=outside, json=handover).status_code == 404
+    invalid = {**reading, "event_at": handover["shift_ended_at"]}
+    assert client.post("/api/v1/daily/readings", headers=headers, json=invalid).status_code == 422
+    invalid = {**reading, "value": -1}
+    assert client.post("/api/v1/daily/readings", headers=headers, json=invalid).status_code == 422
+    set_membership("shift@example.com", shift_mill, "maintenance_technician")
+    assert client.post("/api/v1/daily/readings", headers=headers, json=reading).status_code == 403
+
+
 def test_register_login_and_password_not_stored_plaintext(client: TestClient):
     token, tenant_id = register(client, "one@example.com", "Synthetic Mill One")
     assert token
