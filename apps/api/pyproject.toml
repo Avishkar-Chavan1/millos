@@ -13,6 +13,8 @@ dependencies = [
   "psycopg[binary]>=3.2,<4",
   "sqlalchemy>=2.0.40,<3",
   "uvicorn[standard]>=0.35,<1",
+  "openpyxl>=3.1.5,<4",
+  "defusedxml>=0.7,<1",
 ]
 
 [dependency-groups]

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from millos_api.database import get_db
 from millos_api.dependencies import OWNER_MANAGER, MillContext, get_context, require_roles
-from millos_api.models import AuditLog, ProcessTarget, ProductionRecord, Tenant
+from millos_api.models import AuditLog, ProcessTarget, ProductionRecord, TelemetrySample, Tenant
 
 router = APIRouter(prefix="/process", tags=["process monitoring"])
 # key, label, stage, unit, nominal, lower target, upper target
@@ -154,7 +154,7 @@ def simulated(at):
 
 @router.get("/view")
 def view(
-    mode: Literal["recorded", "simulation"] = "recorded",
+    mode: Literal["recorded", "simulation", "test"] = "recorded",
     days: int = Query(30, ge=1, le=30),
     context: MillContext = Depends(get_context),
     db: Session = Depends(get_db),
@@ -179,6 +179,8 @@ def view(
     ]
     history = []
     rejected = 0
+    statuses = {}
+    truncated = False
     if mode == "simulation":
         history = [
             {"at": (at := end - timedelta(hours=h)).isoformat(), "values": simulated(at)}
@@ -194,9 +196,15 @@ def view(
                 ProductionRecord.event_at <= now,
                 ProductionRecord.voided_at.is_(None),
                 ProductionRecord.source != "simulation",
+                ProductionRecord.source != "gateway_test",
             )
-            .order_by(ProductionRecord.event_at, ProductionRecord.received_at)
+            .order_by(ProductionRecord.event_at.desc(), ProductionRecord.received_at.desc())
+            .limit(10001)
         ).all()
+        if mode == "test":
+            rows = []
+        truncated = len(rows) > 10000
+        rows = list(reversed(rows[:10000]))
         samples = {}
         for row in rows:
             if row.unit != CATALOG[row.metric_key]["unit"] or row.value < 0:
@@ -204,9 +212,44 @@ def view(
                 continue
             at = row.event_at.replace(tzinfo=UTC) if row.event_at.tzinfo is None else row.event_at
             samples.setdefault(at.isoformat(), {})[row.metric_key] = float(row.value)
-        history = [{"at": at, "values": values} for at, values in samples.items()]
+            statuses[row.metric_key] = {
+                "at": at.isoformat(),
+                "quality": "good",
+                "source": "manual",
+                "stale": now - at > timedelta(hours=2),
+                "value": float(row.value),
+            }
+        telemetry = db.scalars(
+            select(TelemetrySample)
+            .where(
+                TelemetrySample.tenant_id == context.tenant_id,
+                TelemetrySample.mode == mode,
+                TelemetrySample.event_at >= now - timedelta(days=days),
+                TelemetrySample.event_at <= now,
+            )
+            .order_by(TelemetrySample.event_at.desc(), TelemetrySample.received_at.desc())
+            .limit(10001)
+        ).all()
+        truncated = truncated or len(telemetry) > 10000
+        for row in reversed(telemetry[:10000]):
+            at = row.event_at.replace(tzinfo=UTC) if row.event_at.tzinfo is None else row.event_at
+            value = float(row.value) if row.quality == "good" and row.value is not None else None
+            samples.setdefault(at.isoformat(), {})[row.metric_key] = value
+            if row.metric_key not in statuses or at.isoformat() >= statuses[row.metric_key]["at"]:
+                statuses[row.metric_key] = {
+                    "at": at.isoformat(),
+                    "quality": row.quality,
+                    "source": row.source,
+                    "source_at": row.source_at,
+                    "value": value,
+                    "stale": now - at > timedelta(seconds=60 if row.source == "gateway" else 7200),
+                }
+        history = [{"at": at, "values": values} for at, values in sorted(samples.items())]
     latest = history[-1] if history else {"at": None, "values": {}}
-    stale = bool(latest["at"] and now - datetime.fromisoformat(latest["at"]) > timedelta(hours=2))
+    balance_values = latest["values"]
+    if mode != "simulation" and statuses:
+        latest = {"at": latest["at"], "values": {k: s["value"] for k, s in statuses.items()}}
+    stale = any(s["stale"] for s in statuses.values())
     alerts = [
         {
             "key": m["key"],
@@ -218,7 +261,9 @@ def view(
             "unit": m["unit"],
         }
         for m in metrics
-        if m["key"] in latest["values"] and not m["low"] <= latest["values"][m["key"]] <= m["high"]
+        if latest["values"].get(m["key"]) is not None
+        and not statuses.get(m["key"], {}).get("stale", False)
+        and not m["low"] <= latest["values"][m["key"]] <= m["high"]
     ]
     return {
         "mode": mode,
@@ -228,7 +273,9 @@ def view(
         "stale": stale,
         "rejected": rejected,
         "alerts": alerts,
-        "balances": balances(latest["values"]),
+        "balances": balances(balance_values),
+        "statuses": statuses,
+        "truncated": truncated,
     }
 
 

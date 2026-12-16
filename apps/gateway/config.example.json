@@ -1,0 +1,13 @@
+{
+  "api_url": "http://127.0.0.1:8000",
+  "tenant_id": "REPLACE_WITH_MILL_ID",
+  "mode": "test",
+  "endpoint": "opc.tcp://127.0.0.1:4840/millos-test/",
+  "interval_seconds": 5,
+  "outbox": "gateway-outbox.db",
+  "tags": [
+    {"node_id": "ns=2;s=cane_rate", "metric_key": "cane_rate", "unit": "t/h"},
+    {"node_id": "ns=2;s=steam_pressure", "metric_key": "steam_pressure", "unit": "bar"},
+    {"node_id": "ns=2;s=power_generated", "metric_key": "power_generated", "unit": "MW"}
+  ]
+}

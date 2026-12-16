@@ -11,6 +11,8 @@
 - Historical charts, tenant-specific targets, process alerts, mass/energy balances and CSV reports.
 - A clearly labelled simulation workspace with 30 days of hourly synthetic data.
 - A separate historical replay lab using attributed, openly licensed biomass batch data.
+- CSV/XLSX import with mapping, validation, preview and duplicate protection.
+- A read-only OPC UA gateway with durable retries and separate test/recorded telemetry.
 - A separate operations dashboard for recorded mill activity.
 - Manual production reporting and equipment registers.
 - Breakdown tracking and shift handovers.
@@ -25,13 +27,16 @@ to explore the demonstration plant; **Plant Overview** shows only recorded proce
 Choose **Historical replay** to step through real public batch observations and test delivery
 failures. See [Historical replay](docs/historical-replay.md) for provenance, units and limitations.
 
+Choose **Data connections** to import process readings or provision an OPC UA gateway.
+See [Data connections](docs/data-connections.md) and [Gateway setup](apps/gateway/README.md).
+
 ## Project structure
 
 | Path | Purpose |
 | --- | --- |
 | `apps/web` | Next.js and TypeScript web application |
 | `apps/api` | FastAPI API, SQLAlchemy models, and Alembic migrations |
-| `apps/gateway` | Placeholder for a future, simulator-first read-only edge service |
+| `apps/gateway` | Read-only OPC UA collector, durable outbox and local test simulator |
 | `docs` | Product research, requirements, and engineering decisions |
 
 ## Run locally

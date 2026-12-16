@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from millos_api.config import get_settings
 from millos_api.database import engine
-from millos_api.routes import auth, daily, operations, process, replay
+from millos_api.routes import auth, connections, daily, operations, process, replay
 
 settings = get_settings()
 request_logger = logging.getLogger("uvicorn.error")
@@ -39,6 +39,7 @@ app.include_router(operations.router, prefix="/api/v1")
 app.include_router(daily.router, prefix="/api/v1")
 app.include_router(process.router, prefix="/api/v1")
 app.include_router(replay.router, prefix="/api/v1")
+app.include_router(connections.router, prefix="/api/v1")
 
 
 @app.middleware("http")
