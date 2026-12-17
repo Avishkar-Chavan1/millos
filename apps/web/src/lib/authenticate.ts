@@ -1,3 +1,4 @@
+import { secureCookie } from "./workspace";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -44,20 +45,9 @@ export async function authenticate(request: NextRequest, registering: boolean) {
       return NextResponse.json({ error: getErrorMessage(result.detail, fallback) }, { status: authResponse.status });
     }
     const { access_token: accessToken, expires_in: expiresIn } = await authResponse.json();
-    const millsResponse = await fetch(`${apiRoot}/api/v1/tenants`, {
-      headers: { authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-    });
-    if (!millsResponse.ok) {
-      return NextResponse.json({ error: "Account is ready, but its mill memberships could not be loaded." }, { status: 502 });
-    }
-    const mills = await millsResponse.json();
-    const response = NextResponse.json({ mills, selectedMillId: mills.length === 1 ? mills[0].id : null });
-    const secure = process.env.NODE_ENV === "production";
+    const response = NextResponse.json({ restore: true });
+    const secure = secureCookie(new URL(request.url));
     response.cookies.set("millos_access", accessToken, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: expiresIn });
-    if (mills.length === 1) {
-      response.cookies.set("millos_mill", mills[0].id, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: expiresIn });
-    }
     return response;
   } catch {
     return NextResponse.json({ error: "MillOS API is unavailable. Start the API and try again." }, { status: 503 });

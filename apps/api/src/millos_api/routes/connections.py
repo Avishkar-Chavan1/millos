@@ -18,6 +18,7 @@ from millos_api.models import (
     AuditLog,
     DataImport,
     Gateway,
+    TagMapping,
     TelemetrySample,
     Tenant,
 )
@@ -234,6 +235,100 @@ def gateways(context: MillContext = Depends(get_context), db: Session = Depends(
         }
         for r in rows
     ]
+
+
+class MappingInput(BaseModel):
+    source_tag: str = Field(min_length=1, max_length=500)
+    metric_key: str
+    source_unit: str = Field(min_length=1, max_length=40)
+    scale: float = Field(default=1, ge=0.00000001, le=100000000)
+    offset: float = Field(default=0, ge=-100000000, le=100000000)
+    minimum: float | None = None
+    maximum: float | None = None
+    sampling_seconds: int = Field(default=5, ge=1, le=3600)
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def valid_range(self):
+        if self.minimum is not None and self.maximum is not None and self.minimum >= self.maximum:
+            raise ValueError("Minimum must be below maximum")
+        return self
+
+
+@router.get("/gateways/{gateway_id}/mappings")
+def mappings(
+    gateway_id: UUID, context: MillContext = Depends(get_context), db: Session = Depends(get_db)
+):
+    gateway = db.scalar(
+        select(Gateway).where(Gateway.id == gateway_id, Gateway.tenant_id == context.tenant_id)
+    )
+    if gateway is None:
+        raise HTTPException(404, "Gateway not found")
+    rows = db.scalars(
+        select(TagMapping)
+        .where(TagMapping.tenant_id == context.tenant_id, TagMapping.gateway_id == gateway_id)
+        .order_by(TagMapping.source_tag)
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "source_tag": r.source_tag,
+            "section": r.section,
+            "metric_key": r.metric_key,
+            "source_unit": r.source_unit,
+            "target_unit": r.target_unit,
+            "scale": r.scale,
+            "offset": r.offset,
+            "minimum": r.minimum,
+            "maximum": r.maximum,
+            "sampling_seconds": r.sampling_seconds,
+            "enabled": r.enabled,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/gateways/{gateway_id}/mappings")
+def save_mapping(
+    gateway_id: UUID,
+    payload: MappingInput,
+    context: MillContext = Depends(admin),
+    db: Session = Depends(get_db),
+):
+    gateway = db.scalar(
+        select(Gateway).where(Gateway.id == gateway_id, Gateway.tenant_id == context.tenant_id)
+    )
+    if gateway is None:
+        raise HTTPException(404, "Gateway not found")
+    metric = CATALOG.get(payload.metric_key)
+    if metric is None or payload.metric_key not in gateway.metric_keys:
+        raise HTTPException(422, "Metric is not authorized for this gateway")
+    row = db.scalar(
+        select(TagMapping).where(
+            TagMapping.tenant_id == context.tenant_id,
+            TagMapping.gateway_id == gateway_id,
+            TagMapping.source_tag == payload.source_tag,
+        )
+    )
+    if row is None:
+        row = TagMapping(
+            tenant_id=context.tenant_id, gateway_id=gateway_id, source_tag=payload.source_tag
+        )
+        db.add(row)
+    for key, value in payload.model_dump(exclude={"source_tag"}).items():
+        setattr(row, key, value)
+    row.section = metric["stage"]
+    row.target_unit = metric["unit"]
+    row.data_type = "number"
+    db.flush()
+    audit(db, context, "tag_mapping.saved", row)
+    db.commit()
+    return {
+        "id": row.id,
+        "source_tag": row.source_tag,
+        "metric_key": row.metric_key,
+        "target_unit": row.target_unit,
+    }
 
 
 @router.post("/gateways/{gateway_id}/revoke")

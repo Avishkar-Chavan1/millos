@@ -1,0 +1,81 @@
+import { test, expect, chromium, type BrowserContext } from "@playwright/test";
+import { spawn, execFileSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync, openSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+test("workspace survives real browser and service restarts", async () => {
+  test.setTimeout(480000);
+  const root = mkdtempSync(path.join(tmpdir(), "millos-persistence-"));
+  const apiDir = path.resolve("../api");
+  const python = path.join(apiDir, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  const apiURL = "http://127.0.0.1:8101";
+  const webURL = "http://localhost:3101";
+  const env = { ...process.env, APP_ENV: "development", DATABASE_URL: `sqlite:///${path.join(root, "persistent.db").replaceAll("\\", "/")}`, JWT_SECRET: "synthetic-persistence-test-fixed-secret-123456789", WEB_ORIGIN: webURL, MILLOS_API_URL: apiURL };
+  const dbEnv = { ...env, MIGRATION_DATABASE_URL: env.DATABASE_URL };
+  execFileSync(python, ["-m", "alembic", "upgrade", "head"], { cwd: apiDir, env: dbEnv, stdio: "pipe" });
+  let api: ChildProcess | undefined;
+  let web: ChildProcess | undefined;
+  let context: BrowserContext | undefined;
+  const apiLog = openSync(path.join(root, "api.log"), "a");
+  const webLog = openSync(path.join(root, "web.log"), "a");
+  console.log(`Persistence service logs: ${root}`);
+  const startAPI = () => spawn(python, ["-m", "uvicorn", "millos_api.main:app", "--host", "127.0.0.1", "--port", "8101"], { cwd: apiDir, env: dbEnv, stdio: ["ignore", apiLog, apiLog] });
+  const startWeb = () => spawn(process.execPath, [path.resolve("node_modules/next/dist/bin/next"), "start", "--port", "3101", "--hostname", "127.0.0.1"], { cwd: process.cwd(), env, stdio: ["ignore", webLog, webLog] });
+  async function ready(url: string) { await expect.poll(async () => { try { return (await fetch(url)).status; } catch { return 0; } }, { timeout: 45000 }).toBe(200); }
+  async function stop(child: ChildProcess | undefined) { if (child && child.exitCode === null && child.signalCode === null) { const closed = new Promise<void>(resolve => child.once("exit", () => resolve())); child.kill(); await closed; } }
+  try {
+    api = startAPI(); web = startWeb();
+    await ready(`${apiURL}/health/ready`); await ready(webURL);
+    const profile = path.join(root, "browser");
+    context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: true });
+    context.setDefaultTimeout(30000);
+    let page = await context.newPage();
+    await page.goto(`${webURL}/register`);
+    const email = `persist-${Date.now()}@example.com`;
+    await page.getByLabel("Your name").fill("Persistence test");
+    await page.getByLabel("Mill or organization").fill("Persistent test mill");
+    await page.getByLabel("Work email").fill(email);
+    await page.getByLabel("Password").fill("Synthetic-Persistence-Password-32!");
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page).toHaveURL(`${webURL}/workspace`);
+    const workspaceID = (await context.cookies()).find(c => c.name === "millos_mill")!.value;
+    const assertWorkspace = async () => {
+      await expect(page.getByRole("heading", { name: "Plant Overview", exact: true })).toBeVisible();
+      expect((await context!.cookies()).find(c => c.name === "millos_mill")?.value).toBe(workspaceID);
+    };
+    await page.reload(); await assertWorkspace();
+    console.log("Persistence check: missing workspace cookie");
+    await context.clearCookies({ name: "millos_mill" });
+    await page.reload(); await assertWorkspace();
+    console.log("Persistence check: browser close and reopen");
+    await context.close();
+    context = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: true });
+    context.setDefaultTimeout(30000);
+    page = await context.newPage(); await page.goto(webURL); await assertWorkspace();
+    console.log("Persistence check: frontend restart");
+    await stop(web); web = startWeb(); await ready(webURL);
+    await page.reload(); await assertWorkspace();
+    console.log("Persistence check: backend outage");
+    await stop(api);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Workspace temporarily unavailable" })).toBeVisible();
+    await expect(page.getByText("Create an evaluation workspace", { exact: true })).toHaveCount(0);
+    console.log("Persistence check: backend restart");
+    api = startAPI(); await ready(`${apiURL}/health/ready`);
+    await page.getByRole("link", { name: "Retry workspace" }).click(); await assertWorkspace();
+    await page.goto(`${webURL}/register`); await assertWorkspace();
+    console.log("Persistence check: logout and login");
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(`${webURL}/login`);
+    await page.getByLabel("Work email").fill(email);
+    await page.getByLabel("Password").fill("Synthetic-Persistence-Password-32!");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click(); await assertWorkspace();
+    console.log("Persistence check: final workspace count");
+    const token = (await context.cookies()).find(c => c.name === "millos_access")!.value;
+    const tenants = await fetch(`${apiURL}/api/v1/tenants`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) }).then(r => r.json());
+    expect(tenants).toHaveLength(1); expect(tenants[0].id).toBe(workspaceID);
+  } finally { console.log("Persistence check: cleanup"); await context?.close(); await stop(web); await stop(api); }
+});

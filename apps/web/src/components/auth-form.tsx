@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,7 +17,6 @@ type LoginValues = z.infer<typeof loginSchema>;
 type RegisterValues = z.infer<typeof registerSchema>;
 
 export function LoginForm() {
-  const router = useRouter();
   const [serverError, setServerError] = useState("");
   const form = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
   async function submit(values: LoginValues) {
@@ -26,8 +24,7 @@ export function LoginForm() {
     const response = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(values) });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) { setServerError(body.error ?? "Sign in could not be completed."); return; }
-    router.push(body.mills?.length > 1 ? "/select-mill" : "/workspace");
-    router.refresh();
+    window.location.assign(new URL("/api/auth/restore", window.location.origin).href);
   }
   return <AuthFrame title="Welcome back" subtitle="Sign in to your mill workspace.">
     <form className="auth-form" method="post" onSubmit={form.handleSubmit(submit)} noValidate>
@@ -41,7 +38,6 @@ export function LoginForm() {
 }
 
 export function RegisterForm() {
-  const router = useRouter();
   const [serverError, setServerError] = useState("");
   const form = useForm<RegisterValues>({ resolver: zodResolver(registerSchema), defaultValues: { email: "", password: "", displayName: "", tenantName: "" } });
   async function submit(values: RegisterValues) {
@@ -52,8 +48,7 @@ export function RegisterForm() {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) { setServerError(body.error ?? "Account could not be created."); return; }
-    router.push("/workspace");
-    router.refresh();
+    window.location.assign(new URL("/api/auth/restore", window.location.origin).href);
   }
   return <AuthFrame title="Create an evaluation workspace" subtitle="Use synthetic or non-sensitive information while MillOS is in early access.">
     <form className="auth-form" method="post" onSubmit={form.handleSubmit(submit)} noValidate>

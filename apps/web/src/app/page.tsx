@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { RestoreSession } from "@/components/restore-session";
 import Link from "next/link";
 import { Activity, ArrowRight, ClipboardList, Gauge, Layers3, ShieldCheck, Wrench } from "lucide-react";
 
@@ -8,20 +10,22 @@ const capabilities = [
   { icon: Gauge, title: "Machine data, when ready", body: "Start manually and add authorized, read-only integrations over time." },
 ];
 
-export default function Home() {
+export const instant = false;
+export default async function Home() {
+  if ((await cookies()).get("millos_access")?.value) return <RestoreSession />;
   return (
     <main className="marketing-page">
       <header className="marketing-nav">
         <Link className="brand-lockup" href="/" aria-label="MillOS home"><span className="brand-mark">M</span><span>MillOS</span></Link>
         <nav aria-label="Main navigation"><a href="#platform">Platform</a><a href="#approach">Approach</a><a href="#security">Security</a></nav>
-        <div className="nav-actions"><Link className="nav-login" href="/login">Sign in</Link><Link className="button button-dark button-small" href="/register">Explore workspace <ArrowRight size={15} /></Link></div>
+        <div className="nav-actions"><Link className="nav-login" href="/login">Sign in</Link><Link className="button button-dark button-small" href="/login">Explore workspace <ArrowRight size={15} /></Link></div>
       </header>
       <section className="hero-section">
         <div className="hero-copy">
           <div className="eyebrow"><span className="eyebrow-dot" /> MILL OPERATIONS, CONNECTED</div>
           <h1>One clear view of the work that keeps a mill running.</h1>
           <p className="hero-lede">MillOS brings production reporting, breakdown follow-through and shift handovers into a practical operations workspace—starting with the workflows your team already owns.</p>
-          <div className="hero-actions"><Link className="button button-green" href="/register">Explore the workspace <ArrowRight size={16} /></Link><a className="text-link" href="#platform">See what it covers <span>↓</span></a></div>
+          <div className="hero-actions"><Link className="button button-green" href="/login">Explore the workspace <ArrowRight size={16} /></Link><a className="text-link" href="#platform">See what it covers <span>↓</span></a></div>
           <div className="hero-footnote"><ShieldCheck size={16} /> Manual first. Integrations only with mill authorization.</div>
         </div>
         <div className="hero-art" aria-label="Illustration of an operations workspace">

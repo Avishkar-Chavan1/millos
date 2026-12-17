@@ -1,3 +1,4 @@
+import { secureCookie } from "@/lib/workspace";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -18,8 +19,8 @@ export async function POST(request: NextRequest) {
     if (!selected) return NextResponse.json({ error: "Mill not found." }, { status: 404 });
     const result = NextResponse.json({ selectedMillId: selected.id });
     result.cookies.set("millos_mill", selected.id, {
-      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/",
-      maxAge: 1800,
+      httpOnly: true, secure: secureCookie(new URL(request.url)), sameSite: "lax", path: "/",
+      maxAge: 30 * 86400,
     });
     return result;
   } catch {

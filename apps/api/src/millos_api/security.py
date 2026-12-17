@@ -24,6 +24,8 @@ def create_access_token(user_id: UUID) -> tuple[str, int]:
     if settings.jwt_secret is None:
         raise HTTPException(status_code=503, detail="Authentication is not configured")
     duration = max(5, settings.access_token_minutes) * 60
+    if settings.app_env == "development":
+        duration = max(1, min(settings.development_session_days, 30)) * 86400
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),

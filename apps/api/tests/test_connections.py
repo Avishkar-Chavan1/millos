@@ -8,6 +8,34 @@ from test_auth_and_tenant_isolation import client, register, set_membership  # n
 from millos_api.importing import ImportInput, preview
 
 
+def test_gateway_mapping_is_tenant_scoped_and_authorized(client):  # noqa: F811
+    token, tenant = register(client, "mapping-owner@example.com", "Mapping mill")
+    headers = {"Authorization": f"Bearer {token}", "X-Mill-ID": str(tenant)}
+    gateway = client.post(
+        "/api/v1/connections/gateways",
+        headers=headers,
+        json={"name": "Read-only edge", "mode": "test", "metric_keys": ["cane_rate"]},
+    ).json()
+    url = f"/api/v1/connections/gateways/{gateway['id']}/mappings"
+    payload = {
+        "source_tag": "ns=4;s=Factory.CaneRate",
+        "metric_key": "cane_rate",
+        "source_unit": "kg/h",
+        "scale": 0.001,
+        "minimum": 0,
+        "maximum": 500,
+    }
+    assert client.post(url, headers=headers, json=payload).status_code == 200
+    assert client.post(url, headers=headers, json=payload).status_code == 200
+    rows = client.get(url, headers=headers).json()
+    assert len(rows) == 1 and rows[0]["target_unit"] == "t/h"
+    forbidden = client.post(url, headers=headers, json={**payload, "metric_key": "steam_rate"})
+    assert forbidden.status_code == 422
+    other, other_tenant = register(client, "mapping-other@example.com", "Other mill")
+    foreign = {"Authorization": f"Bearer {other}", "X-Mill-ID": str(other_tenant)}
+    assert client.get(url, headers=foreign).status_code == 404
+
+
 def csv_payload(body):
     return {
         "filename": "readings.csv",

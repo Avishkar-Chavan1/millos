@@ -100,6 +100,6 @@ def test_recorded_samples_units_and_balance_alignment(client):  # noqa: F811
     view = client.get("/api/v1/process/view", headers=headers).json()
     assert view["stale"] is True
     assert view["rejected"] == 1
-    assert view["balances"]["recovery_percent"] == 10.8
+    assert view["balances"]["recovery_percent"] is None  # Stale inputs cannot yield a live balance.
     assert view["balances"]["steam_percent_cane"] is None
     assert len(view["history"]) == 1

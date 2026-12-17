@@ -16,6 +16,7 @@ const nav = [
   { href: "/workspace/process/simulation", label: "Simulation", icon: Activity },
   { href: "/workspace/replay", label: "Historical replay", icon: Activity },
   { href: "/workspace/connections", label: "Data connections", icon: Activity },
+  { href: "/workspace/integrations", label: "Integrations", icon: Activity },
   { href: "/workspace/process/milling", label: "Milling", icon: Gauge },
   { href: "/workspace/process/clarification", label: "Clarification", icon: Gauge },
   { href: "/workspace/process/evaporation", label: "Evaporation", icon: Gauge },

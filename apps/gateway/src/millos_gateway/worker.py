@@ -31,6 +31,10 @@ def validate_config(config):
     opc = urlparse(config["endpoint"])
     if opc.scheme != "opc.tcp" or opc.username or opc.password:
         raise ValueError("Use an opc.tcp endpoint without embedded credentials")
+    if not (mode == "test" and opc.hostname in ("localhost", "127.0.0.1", "::1")):
+        approved = config.get("approved_endpoints", [])
+        if not approved or config["endpoint"] not in approved:
+            raise ValueError("OPC UA endpoint must be explicitly approved in approved_endpoints")
     if not config.get("security"):
         if mode != "test" or opc.hostname not in ("localhost", "127.0.0.1", "::1"):
             raise ValueError("Unencrypted OPC UA is allowed only for the local test simulator")
@@ -44,7 +48,7 @@ def validate_config(config):
     if not 1 <= len(tags) <= 27 or len({t["metric_key"] for t in tags}) != len(tags):
         raise ValueError("Configure 1–27 distinct metrics")
     for tag in tags:
-        if not tag.get("node_id") or not tag.get("unit"):
+        if not tag.get("node_id") or not tag.get("unit") or not tag.get("metric_key"):
             raise ValueError("Every tag needs a node_id, metric_key and canonical unit")
         for field, default in (("scale", 1), ("offset", 0)):
             if not math.isfinite(float(tag.get(field, default))):
@@ -161,6 +165,7 @@ async def run(config, once=False):
     }
     client = None
     delay = 1
+    connect_delay = 1
     async with httpx.AsyncClient(timeout=15, follow_redirects=False) as http:
         try:
             while True:
@@ -182,8 +187,10 @@ async def run(config, once=False):
                             await client.connect()
                         batch = await collect(client, config)
                         await client.check_connection()
+                        connect_delay = 1
                     except Exception:
                         log.warning("OPC UA unavailable; reconnecting on next cycle")
+                        connect_delay = min(connect_delay * 2, 60)
                         if client:
                             try:
                                 await client.disconnect()
@@ -210,7 +217,7 @@ async def run(config, once=False):
                             "No OPC UA batch collected; check the endpoint and queue"
                         )
                     return outbox.count()
-                await asyncio.sleep(max(config.get("interval_seconds", 5), delay))
+                await asyncio.sleep(max(config.get("interval_seconds", 5), delay, connect_delay))
         finally:
             try:
                 if client:

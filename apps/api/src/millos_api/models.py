@@ -116,6 +116,27 @@ class Gateway(Base):
     )
 
 
+class TagMapping(Base):
+    __tablename__ = "tag_mappings"
+    __table_args__ = (UniqueConstraint("tenant_id", "gateway_id", "source_tag"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    gateway_id: Mapped[UUID] = mapped_column(ForeignKey("gateways.id"), index=True)
+    source_tag: Mapped[str] = mapped_column(String(500))
+    section: Mapped[str] = mapped_column(String(80))
+    metric_key: Mapped[str] = mapped_column(String(100))
+    source_unit: Mapped[str] = mapped_column(String(40))
+    target_unit: Mapped[str] = mapped_column(String(40))
+    scale: Mapped[Decimal] = mapped_column(Numeric(18, 8), default=1)
+    offset: Mapped[Decimal] = mapped_column(Numeric(18, 8), default=0)
+    minimum: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    maximum: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    data_type: Mapped[str] = mapped_column(String(20), default="number")
+    sampling_seconds: Mapped[int] = mapped_column(Integer, default=5)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 class TelemetrySample(Base):
     __tablename__ = "telemetry_samples"
     __table_args__ = (

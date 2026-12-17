@@ -246,7 +246,17 @@ def view(
                 }
         history = [{"at": at, "values": values} for at, values in sorted(samples.items())]
     latest = history[-1] if history else {"at": None, "values": {}}
-    balance_values = latest["values"]
+    # Engineering balances require a coherent timestamp and valid, fresh inputs.
+    balance_values = latest["values"].copy()
+    if mode != "simulation":
+        balance_values = {
+            key: value
+            for key, value in balance_values.items()
+            if (status := statuses.get(key))
+            and status["quality"] == "good"
+            and not status["stale"]
+            and status["at"] == latest["at"]
+        }
     if mode != "simulation" and statuses:
         latest = {"at": latest["at"], "values": {k: s["value"] for k, s in statuses.items()}}
     stale = any(s["stale"] for s in statuses.values())
